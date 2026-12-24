@@ -1,3 +1,64 @@
+# Zé, robô de mesa com ESP32
+
+<img src="assets/demo.gif" width="360" alt="Demonstração do projeto original: olhos animados no OLED, semáforo trocando de cor e o braço se mexendo">
+
+*Demonstração do projeto original.*
+
+O Zé é a minha adaptação do [cozmo-esp32](https://github.com/fabriciowth/cozmo-esp32), criado pelo
+[Fabrício Dev](https://mrfab.dev/) (licença MIT). O rosto, a página, a conversa e a ponte para o Mac vêm
+do projeto dele. Fiz as mudanças com ajuda de IA (Claude Code).
+
+## O que mudou nesta versão
+
+- **Gemini no lugar da OpenAI**, com modelos de reserva quando o principal está lotado.
+- **Voz masculina em português** (Deepgram `flux-miguel-pt`), também nas perguntas por texto.
+- **Músicas no buzzer**: seis prontas, ou uma melodia curta composta na hora.
+- **Ponte para Linux** (`linux/cozmo_linux.py`): abre sites, pesquisa e cria páginas.
+- **Smart Life / Tuya** (`casa/ar.py`): liga, desliga e ajusta o ar-condicionado.
+- **Bomba da piscina com confirmação**: a página só envia o comando depois de um "sim" dado em até
+  1 minuto. O modelo sozinho não consegue acionar a bomba.
+- **A caixa de texto também executa ações**, sem precisar abrir a conversa.
+
+Testado em um ESP32 WROOM-32 de 38 pinos com OLED e buzzer. LEDs, servo, botão e sensor de som ainda
+não foram montados nesta versão.
+
+## Como rodar esta versão
+
+1. Copie `secrets.example.h` para `secrets.h` e preencha o Wi-Fi e as chaves do
+   [Gemini](https://aistudio.google.com/apikey) e do [Deepgram](https://console.deepgram.com).
+2. Coloque o projeto em uma pasta chamada `cozmo` (exigência do Arduino) e grave:
+
+   ```bash
+   arduino-cli lib install ArduinoJson ESP32Servo "Adafruit SSD1306" "Adafruit GFX Library"
+   arduino-cli compile --fqbn esp32:esp32:esp32 .
+   arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 .
+   ```
+
+3. Para controlar o computador, ajuste `COZMO_ORIGIN` em `linux/cozmo_linux.py` com o IP do robô e rode
+   `python3 linux/cozmo_linux.py`. Os testes ficam em `linux/test_cozmo_linux.py`.
+4. Para o ar e a bomba (opcional), crie um projeto em [platform.tuya.com](https://platform.tuya.com),
+   vincule a conta do Smart Life e, na pasta `casa`:
+
+   ```bash
+   python3 -m venv venv && venv/bin/pip install tinytuya
+   venv/bin/python -m tinytuya wizard     # cria o devices.json
+   venv/bin/python ar.py configurar       # guarda as chaves da Tuya
+   ```
+
+   O `ar.py` espera um controle infravermelho e um ar-condicionado cadastrados. O nome do interruptor da
+   bomba vem da variável `ZE_BOMBA`.
+
+## Segurança
+
+- Nunca publique `secrets.h`, `casa/devices.json` nem `casa/chaves_tuya.json`. Eles estão no `.gitignore`.
+- As rotas `/cfg` e `/dgkey` do ESP32 entregam a chave do Deepgram a qualquer aparelho da mesma rede. Use
+  uma chave só para o robô, com limite de gasto, e apenas em rede de confiança.
+- Sem Wi-Fi, o robô cria a rede `COZMO` com uma senha padrão. Troque a senha no código.
+
+---
+
+> Daqui para baixo está o README do projeto original. Onde ele cita a OpenAI, vale o que está acima.
+
 # Cozmo ESP32
 
 [![Instagram](https://img.shields.io/badge/Instagram-%40mrfab.dev-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/mrfab.dev)

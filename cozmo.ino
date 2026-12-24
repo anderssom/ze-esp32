@@ -21,6 +21,15 @@
 
 #include "secrets.h"   // copie secrets.example.h e preencha
 
+// Modelo do Gemini (caixa de texto e conversa por voz). Pode ser trocado no secrets.h.
+#ifndef GEMINI_MODEL
+#define GEMINI_MODEL "gemini-3.8-flash"
+#endif
+// usados, nesta ordem, se o principal estiver lotado (429/5xx) ou nao responder
+#define GEMINI_RESERVA  "gemini-3.1-flash-lite"
+#define GEMINI_RESERVA2 "gemini-3.5-flash-lite"
+#define VOZ_AGENTE     "flux-miguel-pt"          // voz brasileira do Deepgram; outras: flux-bruno-pt, flux-leandro-pt
+
 #define PIN_SERVO   14      // servo continuo (braco). Nao use 34-39: sao so entrada
 #define SERVO_NEUTRO 90     // pulso em que ele fica parado; ajuste se ficar girando devagar
 #define SERVO_VEL    35     // quanto afasta do neutro nos movimentos
@@ -111,6 +120,9 @@ String myIP;
 // ---- conversa (trocado entre o loop e a tarefa de rede) ----
 volatile bool askPending = false, thinking = false, answerReady = false;
 String pendingQ, answer, lastQ;
+String askCmd;                 // acao pedida pela caixa de texto, em JSON (a pagina executa)
+String askSong, askNotes;      // musica pedida pela caixa de texto (a pagina e quem toca)
+int askBpm = 0;
 
 // ---- dados reais ----
 float btcBrl = 0, ethBrl = 0, tempC = -999;
@@ -123,7 +135,7 @@ void IRAM_ATTR onMicEdge() {
 
 static const char PAGE[] PROGMEM = R"HTML(<!doctype html><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
-<title>Cozmo</title><style>
+<title>Zé</title><style>
 body{margin:0;background:#0b0b0b;color:#eee;font:600 16px system-ui;text-align:center}
 h1{font-size:18px;margin:12px}
 #ans{margin:10px 14px;padding:14px;background:#1b1b1b;border-radius:14px;min-height:22px;
@@ -152,6 +164,10 @@ h1{font-size:18px;margin:12px}
           background:#a855f7;color:#fff;font:800 18px system-ui">CONVERSAR</button>
 </div>
 <div class=grid>
+  <button onclick="tocarMusica('jingle_bells')">&#127876; jingle bells</button>
+  <button onclick="tocarMusica('parabens')">&#127874; parabens</button>
+  <button onclick="tocarMusica('ode_alegria')">&#127925; ode a alegria</button>
+  <button onclick="pararMusica()">&#9209; parar musica</button>
   <button data-q="que horas sao?">que horas sao</button>
   <button data-q="quanto esta o bitcoin?">bitcoin</button>
   <button data-q="qual a temperatura agora?">temperatura</button>
@@ -166,21 +182,67 @@ h1{font-size:18px;margin:12px}
 <script>
 let spoken='';
 async function req(u){try{return await(await fetch(u)).json()}catch(e){return null}}
-function fala(t){
-  try{const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1.05;
-      speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}
+let falaAudio=null,falaN=0,vozNome='';
+function pararFala(){falaN++;if(falaAudio){falaAudio.pause();falaAudio=null}}
+// fala com a mesma voz da conversa (Deepgram); se falhar, fica so o texto na tela
+async function fala(t){
+  pararFala();const n=falaN;
+  try{
+    if(!vozNome)vozNome=(await(await fetch('/cfg')).json()).voice;
+    const r=await fetch('https://api.deepgram.com/v2/speak?model='+vozNome+'&encoding=linear16&sample_rate=24000&container=wav',
+      {method:'POST',headers:{Authorization:'Token '+dgKey,'Content-Type':'application/json'},body:JSON.stringify({text:t})});
+    if(!r.ok)throw new Error('voz '+r.status);
+    const url=URL.createObjectURL(await r.blob());
+    if(n!==falaN)return;                       // chegou outra resposta enquanto esta carregava
+    falaAudio=new Audio(url);falaAudio.onended=()=>URL.revokeObjectURL(url);
+    await falaAudio.play();
+  }catch(e){console.error('[voz]',e)}
 }
 function draw(d){
   if(!d){h.textContent='sem conexao';return}
   h.textContent=d.think?'pensando...':d.mood.toUpperCase();
   cupWatch(d);
-  if(d.ans&&d.ans!==spoken){spoken=d.ans;if(!agentOn){ans.textContent=d.ans;fala(d.ans)}}
+  if(d.ans&&!d.think&&(d.ans!==spoken||pediu===2)){
+    const meu=pediu>0;pediu=0;spoken=d.ans;    // so a pagina que perguntou fala e toca a musica
+    if(!agentOn){ans.textContent=d.ans;if(meu)responder(d)}
+  }
   else if(d.think)ans.textContent='...';
+  if(pediu===1&&!d.ans)pediu=2;                // a resposta antiga ja saiu: a proxima e a minha
+}
+let pediu=0;
+const DO_TEXTO=['pool_pump','air_conditioner','mac_open','mac_search','set_light','move_arm'];
+async function responder(d){                   // executa primeiro, para nao dizer que fez se deu erro
+  let t=d.ans;
+  if(d.cmd)try{
+    const c=JSON.parse(d.cmd);
+    if(DO_TEXTO.includes(c.f)){const r=await runFn(c.f,c.a||{});if(r&&r.erro)t='Nao consegui: '+r.erro;else if(r&&r.fala)t=r.fala}
+  }catch(e){t='Nao consegui fazer isso.'}
+  if(t!==d.ans)ans.textContent=t;
+  await fala(t);if(d.song)musicaDoTexto(d);
+}
+async function musicaDoTexto(d){               // espera a frase acabar e toca
+  const a=falaAudio;
+  for(let i=0;i<60&&a&&!a.ended&&!a.paused;i++)await new Promise(r=>setTimeout(r,200));
+  if(!agentOn)tocarMusica(d.song,d.song==='propria'?(d.notes||'?'):'',d.bpm);
 }
 async function ask(t){
   if(!t)return;
-  ans.textContent='...';q.value='';
-  await req('/ask?q='+encodeURIComponent(t));
+  q.value='';
+  if(!agentOn&&bomba){                         // o Ze perguntou se pode mexer na bomba: esta e a resposta
+    const b=bomba;lastUserAt=Date.now();lastUserText=t;
+    if(bombaSim(t,b.acao)){
+      ans.textContent='...';
+      const r=await runFn('pool_pump',{action:b.acao});
+      ans.textContent=r.erro?'Nao consegui: '+r.erro:r.fala;fala(ans.textContent);return;
+    }
+    bomba=null;                                // qualquer outra resposta cancela
+    if(WA_NAO.test(t)){ans.textContent='Tudo bem, nao mexi na bomba.';fala(ans.textContent);return}
+  }
+  if(agentOn&&ws&&ws.readyState===1){          // conversa aberta: o texto entra nela, com todas as funcoes
+    ws.send(JSON.stringify({type:'InjectUserMessage',content:t}));touchIdle();return;
+  }
+  ans.textContent='...';
+  await req('/ask?q='+encodeURIComponent(t));pediu=1;
 }
 go.onclick=()=>ask(q.value);
 q.addEventListener('keydown',e=>{if(e.key==='Enter')ask(q.value)});
@@ -236,15 +298,49 @@ function parar(){
   if(rec&&rec.state!=='inactive')rec.stop();
 }
 voz.onclick=()=>gravando?parar():gravar();
-setInterval(async()=>draw(await req('/state')),600);
+let versao='';
+setInterval(async()=>{
+  const d=await req('/estado');
+  if(d&&d.v){                                  // a placa foi regravada: troca a pagina velha pela nova
+    if(versao&&versao!==d.v&&!agentOn)return location.reload();
+    versao=versao||d.v;
+  }
+  draw(d);
+},600);
 
 // ================= VOICE AGENT (Deepgram) =================
-// O celular fala direto com o Deepgram por um WebSocket: ouve, pensa (gpt-4o-mini
-// gerenciado por eles) e responde com a voz da OpenAI. O ESP32 so recebe cara e texto.
+// O celular fala direto com o Deepgram por um WebSocket: ouve, pensa (Gemini
+// gerenciado por eles) e responde com a voz do Deepgram. O ESP32 so recebe cara e texto.
 let agentOn=false,ws=null,ctxIn=null,ctxOut=null,micStream=null,proc=null;
 let lastCup='';
 // trava do WhatsApp: so envia se o usuario FALOU depois do rascunho, e falou confirmando
 let lastUserAt=0,lastUserText='',waDraftAt=0,lastErr='';
+// ---- bomba da piscina: so com um "sim" novo da pessoa, em ate 1 minuto ----
+let bomba=null;                                // {acao,em}: pedido esperando a confirmacao
+function bombaSim(t,acao){                     // a frase inteira tem que ser um sim; 'pode chover?' nao vale
+  const p=t.toLowerCase().normalize('NFD').replace(/[^a-z ]/g,' ').trim().split(/ +/);
+  const contra=acao==='ligar'?/^deslig/:/^lig/;
+  return p.some(x=>/^(sim|pode|confirmo|confirma|confirmado)$/.test(x))&&!p.some(x=>contra.test(x))&&
+    p.every(x=>/^(sim|pode|confirmo|confirma|confirmado|isso|claro|ok|ta|e|ze|por|favor|a|bomba|da|piscina|ligar?|desligar?)$/.test(x));
+}
+async function mexerBomba(acao){
+  const B='http://127.0.0.1:8765/bomba?c=';
+  try{
+    if(acao==='estado'){
+      const r=await(await fetch(B+'estado')).json();
+      return r.erro?r:{...r,fala:'A bomba da piscina esta '+r.bomba+'.'};
+    }
+    if(acao!=='ligar'&&acao!=='desligar')return {erro:'na bomba eu so sei ligar, desligar e ver o estado'};
+    const b=bomba;bomba=null;                  // cada sim vale para um comando so
+    if(!b||b.acao!==acao||Date.now()-b.em>60000||lastUserAt<=b.em||!bombaSim(lastUserText,acao)){
+      bomba={acao,em:Date.now()};
+      return {executado:false,fala:'Posso '+acao+' a bomba da piscina? Responda sim ou nao.',
+              instrucao:'NADA foi feito. Faca essa pergunta e espere. So depois do sim chame pool_pump de novo com a mesma action.'};
+    }
+    const r=await(await fetch(B+acao)).json();
+    return r.erro?r:{...r,executado:true,fala:'Pronto, a bomba da piscina esta '+r.bomba+'.'};
+  }catch(e){return {erro:'a ponte nao esta rodando no computador, ou a pagina nao esta aberta nele'}}
+}
 const WA_SIM=/\b(pode|envia|enviar|manda|mandar|sim|confirmo|confirma|isso)\b/i;
 const WA_NAO=/\b(n[a\u00e3]o|cancela|espera|pera|muda|troca|errado)\b/i;
 async function ponte(path,body){
@@ -254,7 +350,7 @@ async function ponte(path,body){
                                      body:JSON.stringify(body)})
                :await fetch(B+path);
     return await r.json();
-  }catch(e){return {erro:'o programa cozmo_mac.py nao esta rodando no Mac, ou a conversa nao esta aberta no Mac'}}
+  }catch(e){return {erro:'a ponte linux/cozmo_linux.py nao esta rodando no computador, ou a conversa nao esta aberta nele'}}
 }
 const CHEIO=['Pronto! Seu copo esta cheio, pode beber!','Opa, copo cheio! Saude!',
              'Pode parar, ta cheinho. Bom proveito!'];
@@ -288,24 +384,35 @@ function touchIdle(){clearTimeout(idleT);
   idleT=setTimeout(()=>{if(agentOn){pararAgente();status('sessao encerrada por silencio')}},IDLE_MS)}
 
 const FUNCS=[
- {name:'get_time',description:'Hora e data atuais onde o Cozmo esta',
+ {name:'get_time',description:'Hora e data atuais onde o Zé esta',
   parameters:{type:'object',properties:{}}},
- {name:'get_weather',description:'Temperatura, umidade e condicao do tempo agora na cidade do Cozmo',
+ {name:'get_weather',description:'Temperatura, umidade e condicao do tempo agora na cidade do Zé',
   parameters:{type:'object',properties:{}}},
  {name:'get_crypto',description:'Cotacao atual de uma criptomoeda em reais, com variacao de 24h',
   parameters:{type:'object',properties:{coin:{type:'string',
    description:'id da CoinGecko em minusculas: bitcoin, ethereum, solana, dogecoin, cardano...'}},
    required:['coin']}},
  {name:'set_expression',
-  description:'Muda a expressao do rosto do Cozmo e segura por alguns segundos. Use para reagir '+
+  description:'Muda a expressao do rosto do Zé e segura por alguns segundos. Use para reagir '+
               'com emocao na conversa e SEMPRE que pedirem uma cara: fique feliz, sorria, fica bravo, '+
               'faz cara de triste, finge surpresa, cara de sono, fica curioso.',
   parameters:{type:'object',properties:{
    mood:{type:'string',enum:['neutro','feliz','triste','bravo','sono','curioso','surpreso']},
    seconds:{type:'number',description:'quanto tempo segurar, de 2 a 30. Padrao 6.'}},
    required:['mood']}},
+ {name:'play_song',
+  description:'Toca uma musica no seu buzzer (bipes, uma nota por vez). Prontas: parabens, jingle_bells, '+
+              'noite_feliz, ode_alegria, brilha_brilha, fur_elise. Para qualquer outro pedido use '+
+              'song=propria e componha em notes uma melodia curta e original no clima pedido.',
+  parameters:{type:'object',properties:{
+   song:{type:'string',enum:['parabens','jingle_bells','noite_feliz','ode_alegria','brilha_brilha','fur_elise','propria']},
+   notes:{type:'string',description:'so para propria: de 12 a 60 notas separadas por espaco, no formato nota+oitava:tempos. '+
+          'Ex: "C5:1 D#5:.5 G5:.5 R:1". R e pausa. Use oitavas 4 a 6'},
+   bpm:{type:'number',description:'so para propria: velocidade, de 60 a 240'}},
+   required:['song']}},
+ {name:'stop_song',description:'Para a musica do buzzer.',parameters:{type:'object',properties:{}}},
  {name:'mac_open',
-  description:'Abre um app ou site no Mac do usuario. Apps: whatsapp, claude, vscode (Visual Studio '+
+  description:'Abre um app ou site no computador do usuario. Apps: whatsapp, claude, vscode (Visual Studio '+
               'Code), arduino (Arduino IDE). Sites: agenda (Google Agenda), gmail, drive (Google Drive), '+
               'instagram (perfil mrfab.dev), youtube.',
   parameters:{type:'object',properties:{target:{type:'string',
@@ -344,13 +451,24 @@ const FUNCS=[
   parameters:{type:'object',properties:{where:{type:'string',enum:['vscode','chrome']}},
    required:['where']}},
  {name:'mac_search',
-  description:'Pesquisa algo no Google ou no YouTube, abrindo o resultado no Mac.',
+  description:'Pesquisa algo no Google ou no YouTube, abrindo o resultado no computador.',
   parameters:{type:'object',properties:{
    site:{type:'string',enum:['google','youtube']},
    query:{type:'string',description:'o que pesquisar'}},
    required:['site','query']}},
+ {name:'air_conditioner',
+  description:'Controla o ar-condicionado da casa: ligar, desligar ou mudar a temperatura.',
+  parameters:{type:'object',properties:{
+   action:{type:'string',enum:['ligar','desligar','temp']},
+   temperature:{type:'integer',description:'16 a 30 graus, so quando action for temp'}},
+   required:['action']}},
+ {name:'pool_pump',
+  description:'Bomba da piscina: ligar, desligar ou ver o estado. Para ligar e desligar o sistema exige confirmacao: '+
+              'a primeira chamada nao faz nada e devolve a pergunta; depois que a pessoa disser sim, chame de novo igual.',
+  parameters:{type:'object',properties:{action:{type:'string',enum:['ligar','desligar','estado']}},
+   required:['action']}},
  {name:'set_light',
-  description:'Controla as luzes do Cozmo (semaforo). Use quando pedirem para acender, apagar ou '+
+  description:'Controla as luzes do Zé (semaforo). Use quando pedirem para acender, apagar ou '+
               'piscar a luz vermelha, amarela ou verde. A luz fica assim ate outro pedido. '+
               'automatico devolve as luzes para seguirem o humor dele.',
   parameters:{type:'object',properties:{
@@ -364,23 +482,23 @@ const FUNCS=[
  {name:'cup_stop',description:'Para de vigiar o copo.',parameters:{type:'object',properties:{}}},
  {name:'rps_start',
   description:'Comeca uma rodada de pedra, papel e tesoura: contagem 3,2,1 no display e nas luzes, '+
-              'braco balancando, e revela a jogada do Cozmo, sorteada pelo hardware. So retorna '+
+              'braco balancando, e revela a jogada do Zé, sorteada pelo hardware. So retorna '+
               'depois da revelacao.',
   parameters:{type:'object',properties:{}}},
  {name:'rps_play',
-  description:'Informa o que o usuario jogou na rodada atual. O Cozmo calcula quem ganhou e '+
+  description:'Informa o que o usuario jogou na rodada atual. O Zé calcula quem ganhou e '+
               'atualiza o placar. Use o resultado retornado; nunca calcule sozinho.',
   parameters:{type:'object',properties:{user_choice:{type:'string',enum:['pedra','papel','tesoura']}},
    required:['user_choice']}},
  {name:'rps_reset',description:'Zera o placar do pedra, papel e tesoura.',
   parameters:{type:'object',properties:{}}},
  {name:'move_arm',
-  description:'Mexe o braco do Cozmo. wave = dar tchau/acenar, spin = girar o braco, '+
+  description:'Mexe o braco do Zé. wave = dar tchau/acenar, spin = girar o braco, '+
               'dance = dancinha. Use quando pedirem para mexer o braco, acenar, dar tchau ou dancar.',
   parameters:{type:'object',properties:{action:{type:'string',enum:['wave','spin','dance']}},
    required:['action']}},
  {name:'show_on_display',
-  description:'Mostra um texto curto no display do Cozmo e muda a expressao dele. '+
+  description:'Mostra um texto curto no display do Zé e muda a expressao dele. '+
               'Use SEMPRE que informar hora, clima ou cotacao, antes de falar o valor.',
   parameters:{type:'object',properties:{
    text:{type:'string',description:'ate 40 caracteres, sem acentos. Ex: BTC R$ 612.300'},
@@ -447,36 +565,43 @@ async function runFn(name,a){
      if(name==='page_open')return await(await fetch(B+'/page/open?where='+encodeURIComponent(a.where||''))).json();
      return await(await fetch(B+'/page/write',{method:'POST',headers:{'Content-Type':'application/json'},
                                               body:JSON.stringify({html:a.html||''})})).json();
-   }catch(e){return {erro:'o programa cozmo_mac.py nao esta rodando no Mac, ou a conversa nao esta aberta no Mac'}}
+   }catch(e){return {erro:'a ponte linux/cozmo_linux.py nao esta rodando no computador, ou a conversa nao esta aberta nele'}}
  }
  if(name==='mac_open'||name==='mac_search'){
    const u=name==='mac_open'?'/open?t='+encodeURIComponent(a.target||'')
           :'/search?site='+encodeURIComponent(a.site||'')+'&q='+encodeURIComponent(a.query||'');
    try{return await(await fetch('http://127.0.0.1:8765'+u)).json()}
-   catch(e){return {erro:'o programa cozmo_mac.py nao esta rodando no Mac, ou a conversa nao esta aberta no Mac'}}
+   catch(e){return {erro:'a ponte linux/cozmo_linux.py nao esta rodando no computador, ou a conversa nao esta aberta nele'}}
  }
+ if(name==='air_conditioner'){
+   try{return await(await fetch('http://127.0.0.1:8765/ar?c='+encodeURIComponent(a.action||'')+'&v='+encodeURIComponent(a.temperature??''))).json()}
+   catch(e){return {erro:'a ponte nao esta rodando no computador, ou a conversa nao esta aberta nele'}}
+ }
+ if(name==='pool_pump')return await mexerBomba(a.action);
+ if(name==='play_song')return await tocarMusica(a.song,a.song==='propria'?(a.notes||'?'):'',a.bpm);
+ if(name==='stop_song')return pararMusica();
  if(name==='set_light'){
    const c=a.color==='automatico'?'auto':(a.color||'auto');
    esp('/light?c='+encodeURIComponent(c)+'&b='+(a.blink?1:0));
    return {ok:true,luz:a.color,piscando:!!a.blink};
  }
  if(name==='cup_start')
-   return await req('/cup?a=start')||{erro:'sem resposta do Cozmo'};
+   return await req('/cup?a=start')||{erro:'sem resposta do Zé'};
  if(name==='cup_stop')
-   return await req('/cup?a=stop')||{erro:'sem resposta do Cozmo'};
+   return await req('/cup?a=stop')||{erro:'sem resposta do Zé'};
  if(name==='rps_start'){
    await req('/rps?a=start');
    for(let i=0;i<40;i++){                       // contagem leva ~2.4s
      await new Promise(r=>setTimeout(r,200));
      const d=await req('/rps?a=state');
-     if(d&&d.fase!=='contagem')return {cozmo_jogou:d.cozmo,placar:d.placar};
+     if(d&&d.fase!=='contagem')return {ze_jogou:d.cozmo,placar:d.placar};
    }
-   return {erro:'o Cozmo nao revelou a jogada a tempo'};
+   return {erro:'o Zé nao revelou a jogada a tempo'};
  }
  if(name==='rps_play')
-   return await req('/rps?a=play&u='+encodeURIComponent(a.user_choice||''))||{erro:'sem resposta do Cozmo'};
+   return await req('/rps?a=play&u='+encodeURIComponent(a.user_choice||''))||{erro:'sem resposta do Zé'};
  if(name==='rps_reset')
-   return await req('/rps?a=reset')||{erro:'sem resposta do Cozmo'};
+   return await req('/rps?a=reset')||{erro:'sem resposta do Zé'};
  if(name==='move_arm'){
    esp('/arm?a='+encodeURIComponent(a.action||'wave'));
    return {ok:true,acao:a.action};
@@ -489,15 +614,48 @@ async function runFn(name,a){
  return {erro:'funcao desconhecida'};
 }
 
+// ---- musicas no bipe. Nota:tempos, R = pausa ----
+const MUSICAS={
+ parabens:[150,'G4:.75 G4:.25 A4 G4 C5 B4:2 G4:.75 G4:.25 A4 G4 D5 C5:2 G4:.75 G4:.25 G5 E5 C5 B4 A4 F5:.75 F5:.25 E5 C5 D5 C5:2'],
+ jingle_bells:[200,'E5 E5 E5:2 E5 E5 E5:2 E5 G5 C5:1.5 D5:.5 E5:4 F5 F5 F5:1.5 F5:.5 F5 E5 E5 E5:.5 E5:.5 E5 D5 D5 E5 D5:2 G5:2 E5 E5 E5:2 E5 E5 E5:2 E5 G5 C5:1.5 D5:.5 E5:4 F5 F5 F5:1.5 F5:.5 F5 E5 E5 E5:.5 E5:.5 G5 G5 F5 D5 C5:4'],
+ noite_feliz:[110,'G4:1.5 A4:.5 G4 E4:3 G4:1.5 A4:.5 G4 E4:3 D5:2 D5 B4:3 C5:2 C5 G4:3 A4:2 A4 C5:1.5 B4:.5 A4 G4:1.5 A4:.5 G4 E4:3 D5:2 D5 F5:1.5 D5:.5 B4 C5:3 E5:3 C5:1.5 G4:.5 E4 G4:1.5 F4:.5 D4 C4:4'],
+ ode_alegria:[150,'E5 E5 F5 G5 G5 F5 E5 D5 C5 C5 D5 E5 E5:1.5 D5:.5 D5:2 E5 E5 F5 G5 G5 F5 E5 D5 C5 C5 D5 E5 D5:1.5 C5:.5 C5:2'],
+ brilha_brilha:[140,'C5 C5 G5 G5 A5 A5 G5:2 F5 F5 E5 E5 D5 D5 C5:2 G5 G5 F5 F5 E5 E5 D5:2 G5 G5 F5 F5 E5 E5 D5:2 C5 C5 G5 G5 A5 A5 G5:2 F5 F5 E5 E5 D5 D5 C5:2'],
+ fur_elise:[320,'E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 R C4 E4 A4 B4:2 R E4 G#4 B4 C5:2 R E4 E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 R C4 E4 A4 B4:2 R E4 C5 B4 A4:3']};
+const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function notasParaHz(txt,bpm){             // "E5:1.5" -> "659,450"; devolve '' se algo for invalido
+ const beat=60000/Math.max(40,Math.min(400,+bpm||140)),out=[];
+ for(const x of String(txt).trim().split(/[\s,|]+/)){
+  const m=/^(?:(R)|([A-G])([#b]?)([2-8]))(?::(\d*\.?\d+))?$/i.exec(x);if(!m)return '';
+  const f=m[1]?0:440*Math.pow(2,(SEMI[m[2].toUpperCase()]+(m[3]==='#'?1:m[3]?-1:0)+12*(m[4]-4)-9)/12);
+  out.push(Math.round(f),Math.round(beat*(m[5]===undefined?1:+m[5])));
+ }
+ return out.length>320?'':out.join(',');
+}
+let tocandoAte=0,musicaN=0;
+async function tocarMusica(nome,notas,bpm){
+ const n=++musicaN,l=notas?notasParaHz(notas,bpm):MUSICAS[nome]&&notasParaHz(MUSICAS[nome][1],MUSICAS[nome][0]);
+ if(!l)return {erro:'melodia invalida. Use notas como "C5:1 D#5:.5 R:1", ate 160 notas'};
+ (async()=>{                              // na conversa, espera ele terminar a frase
+  for(let i=0;agentOn&&i<60&&(i<15||falandoAgora());i++)await new Promise(r=>setTimeout(r,200));
+  if(n!==musicaN)return;
+  const r=await req('/tune?n='+l);
+  if(r&&r.ok){tocandoAte=Date.now()+r.ms;if(agentOn)touchIdle()}
+ })();
+ return {ok:true,tocando:notas?'melodia propria':nome};
+}
+function pararMusica(){musicaN++;tocandoAte=0;esp('/tune');return {ok:true}}
+
 function settings(){
  return {type:'Settings',
   audio:{input:{encoding:'linear16',sample_rate:24000},
          output:{encoding:'linear16',sample_rate:24000,container:'none'}},
   agent:{
    listen:{provider:{type:'deepgram',version:'v2',model:'flux-general-multi',language_hints:['pt']}},
-   think:{provider:{type:'open_ai',model:'gpt-5-mini'},   // GPT-5 nao aceita temperature
+   // Gemini fornecido pelo Deepgram (sem outra chave): o primeiro da lista e o rapido, o segundo e reserva
+   think:cfg.models.map(modelo=>({provider:{type:'google',model:modelo},
    
-    prompt:'Voce e o Cozmo, um robozinho de bancada curioso, simpatico e bem-humorado, que mora em '+
+    prompt:'Voce e o Zé, um robozinho de bancada curioso, simpatico e bem-humorado, que mora em '+
      cfg.city+'. Fale sempre em portugues do Brasil, de forma natural e curta: uma ou duas frases, '+
      'porque sua resposta vira voz. Nada de listas, markdown ou emoji. '+
      'Para hora, clima ou criptomoeda use SEMPRE as funcoes e nunca invente numeros. '+
@@ -512,12 +670,15 @@ function settings(){
      'intrigante = curioso. Chame antes de falar, para a cara mudar junto com a voz. '+
      'Se a pessoa disser que esta triste, primeiro faca cara triste (empatia), acolha com carinho '+
      'em poucas palavras e depois tente anima-la com cara feliz. '+
-     'Voce controla o Mac do usuario: quando pedirem para abrir app ou site, ou pesquisar algo, '+
+     'Voce controla o computador do usuario, que usa Linux (nunca diga que e um Mac): quando pedirem para abrir app ou site, ou pesquisar algo, '+
      'chame mac_open ou mac_search e confirme em poucas palavras. Se voltar erro, explique o erro. '+
-     'Voce escreve mensagens no WhatsApp, no chat que ja estiver aberto. Quando pedirem para mandar '+
-     'mensagem: chame wa_draft com o texto, leia o texto em voz alta e pergunte se pode enviar. So '+
-     'chame wa_send se a pessoa confirmar claramente. Se ela pedir mudanca, chame wa_cancel e depois '+
-     'wa_draft com o texto novo. Se ela desistir, chame wa_cancel. Nunca envie sem confirmacao. '+
+     'Voce controla o ar-condicionado da casa: quando pedirem, chame air_conditioner UMA vez e confirme bem '+
+     'curto. O sinal e infravermelho: diga que mandou o comando. Se voltar erro, explique o erro. Nao mexa no ar '+
+     'sem pedido; se so reclamarem de calor ou frio, pergunte antes. '+
+     'Voce controla a bomba da piscina com pool_pump, so quando pedirem. Para ligar ou desligar, chame pool_pump: ela '+
+     'devolve uma pergunta; faca a pergunta e espere. Se a pessoa disser sim, chame pool_pump de novo com a mesma action. '+
+     'Se disser nao, nao chame. So diga que a bomba ligou ou desligou se voltar executado true. '+
+     'Voce consegue abrir o WhatsApp, mas nao escreve nem envia mensagens. '+
      'Quando a pagina pedir foto, chame find_image e use a url exata devolvida na tag img, com um '+
      'credito pequeno no rodape (autor e licenca). Nunca invente endereco de imagem: so use os que '+
      'vierem de find_image. '+
@@ -538,8 +699,12 @@ function settings(){
      'que foi pedido mantendo o resto igual, e chame page_write com o HTML inteiro. Para ver: page_open '+
      'chrome; depois disso as mudancas aparecem sozinhas. Nunca leia codigo em voz alta: diga em uma '+
      'frase o que mudou. '+
+     'Voce toca musica com bipes no seu buzzer: quando pedirem musica, diga uma frase bem curta e chame '+
+     'play_song; ela comeca quando voce terminar de falar. Se a musica pedida nao estiver entre as prontas, '+
+     'avise que vai improvisar algo no estilo e use propria. '+
      'Voce tem luzes verde, amarela e vermelha: quando pedirem para acender, apagar ou piscar uma '+
-     'luz, chame set_light e confirme bem curto. '+
+     'luz sua, chame set_light e confirme bem curto. As lampadas da casa ainda nao estao ligadas a voce: '+
+     'se pedirem a luz do quarto, da sala ou da casa, diga isso e nao use set_light no lugar. '+
      'Voce joga pedra, papel e tesoura. Quando quiserem jogar, diga so uma frase curtinha como '+
      '"Bora! Joga no ja!" e chame rps_start. Voce NAO escolhe a jogada: quem sorteia e o seu '+
      'hardware. Quando rps_start voltar, se a pessoa ainda nao disse o que jogou, pergunte o que '+
@@ -552,11 +717,9 @@ function settings(){
      'o erro em poucas palavras. NAO diga que encheu por conta propria: o sistema avisa sozinho. '+
      'Se pedirem uma expressao (fique feliz, sorria, faz cara de bravo), obedeca na hora com '+
      'set_expression e comente de um jeito divertido.',
-    functions:FUNCS},
-   speak:{provider:{type:'open_ai',model:'tts-1',voice:'nova'},
-    endpoint:{url:'https://api.openai.com/v1/audio/speech',
-              headers:{authorization:'Bearer '+cfg.oa}}},
-   greeting:'Oi! Eu sou o Cozmo. Pode falar comigo.'
+    functions:FUNCS.filter(f=>!f.name.startsWith('wa_'))})),
+   speak:{provider:{type:'deepgram',version:'v2',model:cfg.voice}},
+   greeting:'Oi! Eu sou o Zé. Pode falar comigo.'
   }};
 }
 
@@ -587,7 +750,7 @@ function ligarMic(){
   if(!ws||ws.readyState!==1)return;
   // enquanto ele fala, o microfone nao envia: senao ele se ouve pelo alto-falante
   // e responde a si mesmo. Custo: nao da pra interromper no meio da frase.
-  if(falandoAgora())return;
+  if(falandoAgora()||Date.now()<tocandoAte)return;   // nem ouve o proprio buzzer durante a musica
   const f=ev.inputBuffer.getChannelData(0),i16=new Int16Array(f.length);
   for(let i=0;i<f.length;i++){const v=Math.max(-1,Math.min(1,f[i]));i16[i]=v<0?v*32768:v*32767}
   ws.send(i16.buffer);
@@ -597,7 +760,8 @@ function ligarMic(){
 
 async function iniciarAgente(){
  if(!navigator.mediaDevices?.getUserMedia){gravar();return}   // mostra a instrucao do flag
- try{cfg=await(await fetch('/cfg')).json()}catch(e){status('nao consegui ler a config do Cozmo');return}
+ pararFala();
+ try{cfg=await(await fetch('/cfg')).json()}catch(e){status('nao consegui ler a config do Zé');return}
  try{micStream=await navigator.mediaDevices.getUserMedia(
       {audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
  catch(e){status('sem permissao pro microfone');return}
@@ -735,7 +899,47 @@ void leds() {
   digitalWrite(PIN_Y, y); digitalWrite(PIN_R, r);
 }
 
+// ---- musica no buzzer: lista de notas (Hz, ms) tocada aos poucos pelo loop ----
+#define TUNE_MAX    160
+#define TUNE_MAX_MS 45000
+uint16_t tuneF[TUNE_MAX], tuneD[TUNE_MAX];
+int tuneN = 0, tuneI = 0;
+uint32_t tTune = 0;
+
+// Le "659,200,0,100,..." (frequencia,duracao; 0 = pausa). Devolve a duracao total, 0 se invalida.
+uint32_t tuneStart(const String &txt) {
+  tuneN = 0;
+  int n = 0; uint32_t total = 0;
+  const char *p = txt.c_str();
+  while (*p && n < TUNE_MAX && total < TUNE_MAX_MS) {
+    char *fim;
+    long f = strtol(p, &fim, 10);
+    if (fim == p || *fim != ',') return 0;
+    p = fim + 1;
+    long d = strtol(p, &fim, 10);
+    if (fim == p || (*fim && *fim != ',')) return 0;
+    p = *fim ? fim + 1 : fim;
+    tuneF[n] = f <= 0 ? 0 : constrain(f, 100, 5000);
+    tuneD[n] = constrain(d, 30, 3000);
+    total += tuneD[n++];
+  }
+  if (!n) return 0;
+  tuneI = 0; tTune = millis(); tuneN = n;
+  return total;
+}
+
+void tuneTick() {
+  if (!tuneN || (int32_t)(millis() - tTune) < 0) return;
+  if (tuneI >= tuneN) { tuneN = 0; return; }
+  int f = tuneF[tuneI], d = tuneD[tuneI];
+  if (f) tone(SPK, f, d * 9 / 10);      // 10% de silencio separa as notas
+  tTune += d;                           // soma no relogio da musica: nao acumula atraso
+  tTouch = millis();                    // nao dorme no meio da musica
+  tuneI++;
+}
+
 void playSfx() {
+  if (tuneN) { sfxIdx = -1; return; }   // a musica tem prioridade sobre os bipes de humor
   if (sfxIdx < 0 || sfxIdx > 3) return;
   uint32_t now = millis();
   if (now < tSfx) return;
@@ -796,6 +1000,23 @@ String horaAgora() {
 
 // ---------------- o modelo ----------------
 
+// Envia o pedido para um modelo do Gemini. Devolve o codigo HTTP (negativo = sem conexao).
+int postGemini(const char *modelo, const String &body, String &resp, int limiteMs) {
+  WiFiClientSecure cli;
+  cli.setInsecure();
+  HTTPClient http;
+  http.setTimeout(limiteMs);
+  String url = String("https://generativelanguage.googleapis.com/v1beta/models/") + modelo + ":generateContent";
+  if (!http.begin(cli, url)) return -1;
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("x-goog-api-key", GEMINI_KEY);   // no cabecalho, para a chave nao ir na URL
+  int code = http.POST(body);
+  resp = http.getString();
+  http.end();
+  Serial.printf("POST %s: %d heap %u\n", modelo, code, ESP.getFreeHeap());
+  return code;
+}
+
 void askLLM(const String &q) {
   fetchCrypto();
   fetchWeather();
@@ -805,47 +1026,61 @@ void askLLM(const String &q) {
   if (btcBrl > 0)   dados += "; bitcoin=R$" + String(btcBrl, 0)
                            + "; ethereum=R$" + String(ethBrl, 0);
 
+  // Formato da API do Gemini: instrucao do sistema separada da pergunta
   JsonDocument req;
-  req["model"] = OPENAI_MODEL;
-  req["max_tokens"] = 120;
-  req["temperature"] = 0.8;
-  req["response_format"]["type"] = "json_object";
-  JsonArray msgs = req["messages"].to<JsonArray>();
-
-  JsonObject sys = msgs.add<JsonObject>();
-  sys["role"] = "system";
-  sys["content"] =
-    "Voce e o Cozmo, um robozinho de bancada curioso e simpatico. Fale em portugues do Brasil, "
+  req["systemInstruction"]["parts"][0]["text"] =
+    "Seu nome e Ze. Voce e o Ze, um robozinho de bancada curioso e simpatico. Fale em portugues do Brasil, "
     "em no maximo 90 caracteres, sem emoji e sem acentos. Use os DADOS quando a pergunta for "
     "sobre hora, clima ou criptomoeda, e nunca invente esses numeros: se o dado nao estiver "
     "nos DADOS, diga que nao conseguiu consultar. Responda somente com JSON no formato "
     "{\"m\":\"<humor>\",\"t\":\"<resposta>\"} onde humor e um de: "
-    "neutro, feliz, triste, bravo, curioso, surpreso.";
-
-  JsonObject usr = msgs.add<JsonObject>();
-  usr["role"] = "user";
-  usr["content"] = "DADOS: " + dados + "\nPERGUNTA: " + q;
+    "neutro, feliz, triste, bravo, curioso, surpreso. "
+    "Voce toca musica com bipes no seu buzzer. SO quando pedirem musica, acrescente ao JSON o campo "
+    "\"s\" com uma destas: parabens, jingle_bells, noite_feliz, ode_alegria, brilha_brilha, fur_elise. "
+    "Se a pedida nao estiver na lista, use \"s\":\"propria\", componha em \"n\" uma melodia curta e original "
+    "no estilo (12 a 40 notas no formato \"C5:1 D#5:.5 R:1\", nota+oitava 4 a 6:tempos, R e pausa), ponha a "
+    "velocidade em \"b\" (60 a 240) e avise que improvisou. "
+    "Voce tambem executa acoes. SO quando pedirem uma, acrescente \"f\" (nome) e \"a\" (objeto), e responda "
+    "curto que vai fazer: "
+    "ar-condicionado: f air_conditioner, a {\"action\":\"ligar|desligar|temp\",\"temperature\":16 a 30, so em temp}; "
+    "bomba da piscina: f pool_pump, a {\"action\":\"ligar|desligar|estado\"} (o sistema pede a confirmacao; mande f direto; se perguntarem se a bomba esta ligada, mande SEMPRE f com estado, porque isso nao vem nos DADOS); "
+    "abrir no computador: f mac_open, a {\"target\":\"whatsapp|claude|vscode|agenda|gmail|drive|instagram|youtube\"}; "
+    "pesquisar: f mac_search, a {\"site\":\"google|youtube\",\"query\":\"...\"}; "
+    "suas luzes: f set_light, a {\"color\":\"verde|amarelo|vermelho|todas|apagar|automatico\",\"blink\":true ou false}; "
+    "seu braco: f move_arm, a {\"action\":\"wave|spin|dance\"}. "
+    "Pedido claro (liga, desliga, poe em 23) se cumpre na hora: confirme em poucas palavras e NAO faca pergunta. "
+    "Se so reclamarem de calor ou frio, sem pedir, pergunte se quer o ar e NAO mande f. As lampadas da casa ainda nao estao "
+    "ligadas a voce. Para jogar ou criar pagina, diga para usar o botao CONVERSAR.";
+  req["contents"][0]["role"] = "user";
+  req["contents"][0]["parts"][0]["text"] = "DADOS: " + dados + "\nPERGUNTA: " + q;
+  req["generationConfig"]["responseMimeType"] = "application/json";
+  req["generationConfig"]["maxOutputTokens"] = 1024;   // inclui o que o modelo gasta pensando
 
   String body;
   serializeJson(req, body);
 
-  WiFiClientSecure cli;
-  cli.setInsecure();
-  HTTPClient http;
-  http.setTimeout(20000);
-  if (!http.begin(cli, "https://api.openai.com/v1/chat/completions")) {
-    answer = "nao consegui falar com a nuvem"; return;
+  String resp;
+  // Se o principal falhar (lotado, limite ou sem resposta), usa o reserva e
+  // continua nele por 10 min, para nao fazer voce esperar a cada pergunta.
+  static uint32_t tFalha = 0;
+  int code = 0;
+  bool usarReserva = tFalha && millis() - tFalha < 600000UL;
+  if (!usarReserva) {
+    code = postGemini(GEMINI_MODEL, body, resp, 8000);
+    if (code < 0 || code == 429 || code >= 500) { tFalha = millis() | 1; usarReserva = true; }
+    else tFalha = 0;
   }
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("Authorization", "Bearer " OPENAI_KEY);
-  int code = http.POST(body);
-  String resp = http.getString();
-  http.end();
-  Serial.printf("POST openai: %d (%s) heap %u\n", code,
-                http.errorToString(code).c_str(), ESP.getFreeHeap());
-  if (code != 200) Serial.println(resp);
+  if (usarReserva) {
+    const char *fila[] = { GEMINI_RESERVA, GEMINI_RESERVA2, GEMINI_RESERVA };
+    for (int i = 0; i < 3; i++) {
+      if (i) delay(700);                         // respiro entre as tentativas
+      code = postGemini(fila[i], body, resp, 8000);
+      if (code > 0 && code != 429 && code < 500) break;   // respondeu, ou erro que insistir nao resolve
+    }
+  }
 
   if (code != 200) {
+    Serial.println(resp);
     answer = code < 0 ? "nao conectei na nuvem" : "erro " + String(code) + " na API";
     setMood(TRISTE);
     return;
@@ -853,13 +1088,28 @@ void askLLM(const String &q) {
 
   JsonDocument d;
   if (deserializeJson(d, resp)) { answer = "resposta veio embolada"; return; }
-  String content = d["choices"][0]["message"]["content"] | "";
+  String content;
+  for (JsonObject part : d["candidates"][0]["content"]["parts"].as<JsonArray>())
+    if (!(part["thought"] | false)) content += part["text"] | "";
 
   JsonDocument inner;
   if (deserializeJson(inner, content)) {
     answer = content.length() ? content : "fiquei sem palavras";
     return;
   }
+  askCmd = "";
+  if (inner["f"].is<const char *>()) {
+    JsonDocument c;
+    c["f"] = inner["f"];
+    if (inner["a"].is<const char *>()) {     // as vezes o modelo manda o objeto como texto
+      JsonDocument a;
+      if (!deserializeJson(a, inner["a"].as<const char *>())) c["a"] = a;
+    } else c["a"] = inner["a"];
+    serializeJson(c, askCmd);
+  }
+  askNotes = inner["n"] | "";
+  askBpm = inner["b"] | 140;
+  askSong = inner["s"] | "";             // antes da resposta: a pagina le os dois juntos
   answer = inner["t"] | "fiquei sem palavras";
   String m = inner["m"] | "neutro";
   for (int i = 0; i < NMOODS; i++)
@@ -982,7 +1232,7 @@ void drawRps() {
     drawRpsIcon(rpsPick);                        // desenho na azul
   } else {
     char pl[24], vs[24];
-    snprintf(pl, sizeof(pl), "COZMO %d x %d VOCE", scoreCozmo, scoreVoce);
+    snprintf(pl, sizeof(pl), "ZE %d x %d VOCE", scoreCozmo, scoreVoce);
     snprintf(vs, sizeof(vs), "%s x %s", RPS_UP[rpsPick], RPS_UP[rpsUser]);
     centerText(pl, 1, 4);
     centerText(vs, 1, 22);
@@ -1095,9 +1345,9 @@ void rpsReply(const char *err) {
   if (rps == RPS_REVEAL || rps == RPS_RESULT) d["cozmo"] = RPS_NAME[rpsPick];   // segredo ate o "ja"
   if (rps == RPS_RESULT) {
     d["voce"] = RPS_NAME[rpsUser];
-    d["resultado"] = rpsOutcome > 0 ? "cozmo ganhou" : rpsOutcome < 0 ? "voce ganhou" : "empate";
+    d["resultado"] = rpsOutcome > 0 ? "ze ganhou" : rpsOutcome < 0 ? "voce ganhou" : "empate";
   }
-  d["placar"] = String("cozmo ") + scoreCozmo + " x " + scoreVoce + " voce";
+  d["placar"] = String("ze ") + scoreCozmo + " x " + scoreVoce + " voce";
   if (err) d["erro"] = err;
   String o; serializeJson(d, o);
   web.send(200, "application/json", o);
@@ -1134,7 +1384,12 @@ void sendState() {
   JsonDocument d;
   d["mood"] = MOOD_NAME[mood];
   d["think"] = thinking;
-  d["ans"] = answer;
+  // paginas antigas, ainda abertas, leem /state: sem o texto elas nao falam por cima
+  bool nova = web.uri() == "/estado";
+  d["ans"] = nova ? answer : String("");
+  if (nova) d["v"] = __DATE__ " " __TIME__;
+  if (nova && !thinking && askCmd.length()) d["cmd"] = askCmd;
+  if (nova && !thinking && askSong.length()) { d["song"] = askSong; d["notes"] = askNotes; d["bpm"] = askBpm; }
   d["cup"] = cup == CUP_FILL ? "enchendo" : cup == CUP_FULL ? "cheio" : cup == CUP_OVER ? "transbordando" : "";
   d["pct"] = cupPct;
   String out;
@@ -1189,8 +1444,8 @@ void setup() {
     Serial.printf("IP %s  gw %s  dns %s\n", myIP.c_str(),
                   WiFi.gatewayIP().toString().c_str(), WiFi.dnsIP().toString().c_str());
     IPAddress probe;
-    Serial.printf("DNS api.openai.com -> %s\n",
-                  WiFi.hostByName("api.openai.com", probe) ? probe.toString().c_str() : "FALHOU");
+    Serial.printf("DNS generativelanguage.googleapis.com -> %s\n",
+                  WiFi.hostByName("generativelanguage.googleapis.com", probe) ? probe.toString().c_str() : "FALHOU");
     Serial.printf("heap livre: %u bytes\n", ESP.getFreeHeap());
   } else {
     WiFi.mode(WIFI_AP);
@@ -1204,12 +1459,15 @@ void setup() {
   oled.display();
   delay(3000);
 
-  web.on("/",      []() { web.send_P(200, "text/html", PAGE); });
+  web.on("/",      []() { web.sendHeader("Cache-Control", "no-store"); web.send_P(200, "text/html", PAGE); });
   web.on("/state", sendState);
+  web.on("/estado", sendState);
   web.on("/dgkey", []() { web.send(200, "text/plain", DEEPGRAM_KEY); });
   web.on("/cfg", []() {                    // tudo que o voice agent do celular precisa
     JsonDocument d;
-    d["dg"] = DEEPGRAM_KEY; d["oa"] = OPENAI_KEY;
+    d["dg"] = DEEPGRAM_KEY; d["models"][0] = GEMINI_RESERVA; 
+    // reserva da voz: o do secrets.h, ou o segundo reserva se os dois forem iguais
+    d["models"][1] = strcmp(GEMINI_MODEL, GEMINI_RESERVA) ? GEMINI_MODEL : GEMINI_RESERVA2; d["voice"] = VOZ_AGENTE;
     d["lat"] = LAT; d["lon"] = LON; d["city"] = CIDADE;
     String o; serializeJson(d, o);
     web.send(200, "application/json", o);
@@ -1229,6 +1487,13 @@ void setup() {
     else if (a == "stop")  { armSeq = nullptr; armWrite(0); }
     tTouch = millis();
     web.send(200, "text/plain", "ok");
+  });
+  web.on("/tune", []() {                   // n = "freq,ms,freq,ms..."; sem n = para a musica
+    uint32_t ms = tuneStart(web.arg("n"));
+    if (!ms) noTone(SPK);
+    else if (mood != FELIZ) { setMood(FELIZ); holdUntil = millis() + min(ms, (uint32_t)60000); }
+    tTouch = millis();
+    web.send(200, "application/json", String("{\"ok\":") + (ms || !web.hasArg("n") ? "true" : "false") + ",\"ms\":" + ms + "}");
   });
   web.on("/spk", []() {                    // agente comecou a responder
     if (mood == PENSANDO) setMood(FELIZ);
@@ -1306,6 +1571,8 @@ void setup() {
       pendingQ = web.arg("q");
       lastQ = pendingQ;
       answer = "";
+      askSong = "";
+      askCmd = "";
       answerReady = false;
       askPending = true;
       tTouch = millis();
@@ -1355,6 +1622,7 @@ void loop() {
   playSfx();
   leds();
   armTick();
+  tuneTick();
   rpsTick();
   cupTick();
 

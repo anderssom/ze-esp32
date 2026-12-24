@@ -4,8 +4,9 @@
 #define WIFI_SSID "SUA-REDE-2.4GHZ"
 #define WIFI_PASS "SUA-SENHA"
 
-#define OPENAI_KEY "sk-SUA-CHAVE-OPENAI"
-#define OPENAI_MODEL "gpt-4o-mini"
+// Gemini: crie a chave em https://aistudio.google.com/apikey
+#define GEMINI_KEY "SUA-CHAVE-GEMINI"
+#define GEMINI_MODEL "gemini-3.1-flash-lite"
 
 // Deepgram: so transcricao. O Aura (voz deles) nao fala portugues,
 // entao quem fala a resposta continua sendo o Android.

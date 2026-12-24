@@ -4,3 +4,5 @@ __pycache__/
 .DS_Store
 site/demo.gif
 mac/pagina/
+casa/*.json
+casa/venv/
