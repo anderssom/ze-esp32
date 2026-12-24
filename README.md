@@ -1,8 +1,6 @@
 # Zé, robô de mesa com ESP32
 
-<img src="assets/demo.gif" width="360" alt="Demonstração do projeto original: olhos animados no OLED, semáforo trocando de cor e o braço se mexendo">
-
-*Demonstração do projeto original.*
+<img src="assets/ze.jpg" width="600" alt="O Zé montado na protoboard: ESP32 com LED vermelho aceso e dois olhos quadrados na tela OLED">
 
 O Zé é a minha adaptação do [cozmo-esp32](https://github.com/fabriciowth/cozmo-esp32), criado pelo
 [Fabrício Dev](https://mrfab.dev/) (licença MIT). O rosto, a página, a conversa e a ponte para o Mac vêm
