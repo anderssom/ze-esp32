@@ -152,6 +152,19 @@ $('#parar').onclick=()=>alarme('stop');
 $('#soneca').onclick=()=>alarme('snooze');
 setInterval(()=>{if(pronto&&!document.hidden&&!vendo)alarme('list')},20000);   // para mostrar o botao de parar quando tocar
 
+async function tarefa(p:Pedido){
+  aviso('...');
+  const r=await pedir(p.app,'criar','',{t:p.titulo,q:p.quando?p.quando.toISOString():''});
+  aviso(r.erro?'Nao consegui: '+r.erro:falaTarefa(p,r.onde));
+  return !r.erro;
+}
+$('#criar').onclick=async()=>{
+  const t=$<HTMLInputElement>('#titulo'),q=$<HTMLInputElement>('#quando'),b=$('#criar'),titulo=t.value.trim();
+  if(!titulo){aviso('Escreva o que fazer.');t.focus();return}
+  b.disabled=true;                                        // um toque a mais criaria duas
+  if(await tarefa({app:$<HTMLSelectElement>('#qualapp').value as 'task'|'dev',titulo,quando:q.value?new Date(q.value):null,semHora:false})){t.value='';q.value=''}
+  b.disabled=false;
+};
 async function cara(m:number){aviso('...');const r=await pedir('cara',String(m));aviso(r.erro?'Nao consegui: '+r.erro:'O Zé ficou '+HUMOR[m]+'!')}
 let conf:{c:string;em:number}|null=null;
 function pedido(d:string,c:string,v=''){                  // a bomba so mexe depois do SIM, em ate 1 minuto
@@ -174,8 +187,8 @@ if(Voz){
   $('#falar').hidden=false;
   $('#falar').onclick=()=>{
     const r=new Voz();r.lang='pt-BR';aviso('ouvindo...');
-    r.onresult=(e:any)=>{const t=e.results[0][0].transcript as string,p=entender(t);
-      if(p)p.d==='cara'?cara(+p.c):p.d==='alarme'?alarme(p.c,p.p):pedido(p.d,p.c,p.v);else aviso('Ouvi "'+t+'". Diga, por exemplo: acende a luz.')};
+    r.onresult=(e:any)=>{const t=e.results[0][0].transcript as string,k=tarefaPedida(t),p=k?null:entender(t);
+      if(k)typeof k==='string'?aviso('Nao consegui: '+k):tarefa(k);else if(p)p.d==='cara'?cara(+p.c):p.d==='alarme'?alarme(p.c,p.p):pedido(p.d,p.c,p.v);else aviso('Ouvi "'+t+'". Diga, por exemplo: acende a luz.')};
     r.onerror=()=>aviso('nao consegui ouvir');r.start();
   };
 }

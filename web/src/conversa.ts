@@ -32,6 +32,8 @@ function settings(){
      'Se disser nao, nao chame. So diga que a bomba ligou ou desligou se voltar executado true. '+
      'Voce marca alarmes, timers e lembretes com alarm: quando pedirem, chame na hora e repita o que voltar em fala. Se '+
      'faltar a hora, pergunte. Se pedirem para parar o alarme que esta tocando, chame alarm com parar. '+
+     'Voce cria tarefas no Task Master e cartoes no DevKanban com create_task: quando pedirem, chame na hora e repita o que '+
+     'voltar em fala. Voce so cria: nao le, nao muda e nao apaga tarefas. '+
      'Voce consegue abrir o WhatsApp, mas nao escreve nem envia mensagens. '+
      'Quando a pagina pedir foto, chame find_image e use a url exata devolvida na tag img, com um '+
      'credito pequeno no rodape (autor e licenca). Nunca invente endereco de imagem: so use os que '+

@@ -52,6 +52,14 @@
 #define TUYA_AR     ""
 #define TUYA_BOMBA  ""
 #endif
+#ifndef TASK_CHAVE              // tarefas no Task Master e no DevKanban (Neon); a chave so cria
+#define TASK_CHAVE ""
+#define TASK_NEON  ""
+#endif
+#ifndef DEV_CHAVE
+#define DEV_CHAVE ""
+#define DEV_NEON  ""
+#endif
 #ifndef ZE_SENHA
 #define ZE_SENHA ""
 #endif
@@ -600,7 +608,7 @@ int postGemini(const char *modelo, const String &body, String &resp, int limiteM
 // A pagina deixa o pedido em /nuvem e a tarefa de rede executa, para o rosto nao congelar.
 enum TuFase { TU_LIVRE, TU_FILA, TU_FAZENDO };
 volatile TuFase tuFase = TU_LIVRE;
-String tuDisp, tuAcao, tuVal, tuResp, tuToken;
+String tuDisp, tuAcao, tuVal, tuResp, tuToken, tuTit, tuQuando;
 uint32_t tuId = 0, tTuFila = 0, tTuToken = 0, tuTokenMs = 0;
 
 void sha256(const uint8_t *a, size_t na, const uint8_t *b, size_t nb, uint8_t *out) {
@@ -701,7 +709,59 @@ String tuFaz(const String &disp, const String &acao, const String &val, JsonDocu
   sai["bomba"] = v ? "ligada" : "desligada";
   return "";
 }
+// ---------------- tarefas (Neon) ----------------
+// Cria uma tarefa no Task Master (task) ou no DevKanban (dev). quando = "" ou data em UTC. Devolve "" ou o erro.
+String agendaFaz(const String &app, String titulo, const String &quando, JsonDocument &sai) {
+  static String token[2];
+  static time_t vence[2] = { 0, 0 };
+  const int n = app == "dev";
+  const char *chave = n ? DEV_CHAVE : TASK_CHAVE;
+  const String neon = n ? DEV_NEON : TASK_NEON;     // "ep-nome|c-2.regiao.aws.neon.tech"
+  const int b = neon.indexOf('|');
+  titulo.trim();
+  if (!*chave || b < 0) return "as tarefas nao estao configuradas no Ze";
+  if (titulo.length() < 2 || titulo.length() > 400) return "faltou o nome da tarefa";
+  for (char c : quando) if (!isdigit(c) && !strchr("-:.TZ", c)) return "a data veio errada";
+  const String ep = neon.substring(0, b), regiao = "." + neon.substring(b + 1) + "/neondb/";
+  WiFiClientSecure cli;
+  cli.useBuiltinCACertBundle();
+  for (int i = 0; i < 2; i++) {
+    if (!token[n].length() || time(nullptr) > vence[n] - 60) {       // passe anonimo: vale por alguns minutos
+      HTTPClient http;
+      http.setTimeout(12000);                       // o banco gratuito dorme e leva uns segundos para acordar
+      if (!http.begin(cli, "https://" + ep + ".neonauth" + regiao + "auth/token/anonymous")) return "nao conectei no banco";
+      int code = http.GET();
+      JsonDocument r;
+      bool ruim = code != 200 || deserializeJson(r, http.getString());
+      http.end();
+      if (ruim) return "o banco nao respondeu (" + String(code) + "). A tarefa nao foi criada";
+      token[n] = r["token"] | "";
+      vence[n] = r["expires_at"] | (time_t)0;
+    }
+    JsonDocument p, r;
+    p["p_chave"] = chave;
+    p["p_titulo"] = titulo;
+    if (quando.length()) p["p_quando"] = quando;
+    String corpo; serializeJson(p, corpo);
+    HTTPClient http;
+    http.setTimeout(12000);
+    if (!http.begin(cli, "https://" + ep + ".apirest" + regiao + "rest/v1/rpc/ze_criar")) return "nao conectei no banco";
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("Authorization", "Bearer " + token[n]);
+    int code = http.POST(corpo);
+    deserializeJson(r, http.getString());
+    http.end();
+    Serial.printf("tarefa %s: %d heap %u\n", app.c_str(), code, ESP.getFreeHeap());
+    if (code == 200 && (r["ok"] | false)) { sai["onde"] = r["onde"]; return ""; }
+    if (code == 401 && !i) { token[n] = ""; continue; }                // passe vencido: nada foi criado, pode repetir
+    if (code < 0) return "a conexao caiu. Olhe no app se a tarefa foi criada antes de repetir";
+    return "o banco recusou: " + String(r["message"] | "sem motivo");
+  }
+  return "o banco recusou o passe";
+}
+
 String tuInvalido(const String &d, const String &a, int g) {   // "" se o pedido existe
+  if (d == "task" || d == "dev") return a == "criar" ? "" : "nas tarefas eu so sei criar";
   if (!*TUYA_ID) return "o ar e a bomba nao estao configurados no Ze";
   bool simples = a == "ligar" || a == "desligar" || a == "estado";
   if (d == "ar") return simples || (a == "temp" && g >= 16 && g <= 30) ? "" : "no ar eu so sei ligar, desligar e por de 16 a 30 graus";
@@ -712,6 +772,7 @@ void tuTarefa() {                               // roda na tarefa de rede
   String e;
   tuFase = TU_FAZENDO;
   if (millis() - tTuFila > 10000) e = "eu estava ocupado e desisti do pedido. Nada foi feito";   // pedido velho nao mexe em nada
+  else if (tuAcao == "criar") e = agendaFaz(tuDisp, tuTit, tuQuando, s);
   else e = tuFaz(tuDisp, tuAcao, tuVal, s);
   s["pronto"] = true;
   if (e.length()) s["erro"] = e; else s["ok"] = true;
@@ -744,7 +805,7 @@ void nuvemWeb() {                               // POST d,c,v,p = pedir; GET ?id
     else if (time(nullptr) < HORA_OK) r["erro"] = "ainda estou acertando o relogio pela internet. Tente de novo em instantes";
     else if (tuFase != TU_LIVRE) r["erro"] = "ainda estou fazendo o pedido anterior";
     else {
-      tuDisp = d; tuAcao = a; tuVal = String(g);
+      tuDisp = d; tuAcao = a; tuVal = String(g); tuTit = web.arg("t"); tuQuando = web.arg("q");
       tuId = esp_random() | 1; tTuFila = millis(); tTouch = millis();
       r["id"] = tuId;
       tuFase = TU_FILA;                         // por ultimo: a outra tarefa le o resto depois disto
@@ -766,7 +827,7 @@ void mqEvento(void *, esp_event_base_t, int32_t id, void *dado) {
     esp_mqtt_client_subscribe(mq, "ze/" REMOTO_CASA "/pede", 0);
     Serial.println("fora de casa: conectado");
   } else if (id == MQTT_EVENT_DISCONNECTED) Serial.println("fora de casa: caiu, tentando de novo");
-  else if (id == MQTT_EVENT_DATA && e->data_len == e->total_data_len && e->data_len > 66 && e->data_len < 600) {
+  else if (id == MQTT_EVENT_DATA && e->data_len == e->total_data_len && e->data_len > 66 && e->data_len < 900) {
     char *m = (char *)malloc(e->data_len + 1);
     if (!m) return;
     memcpy(m, e->data, e->data_len); m[e->data_len] = 0;
@@ -809,7 +870,7 @@ void remotoTarefa() {                           // roda na tarefa de rede
   }
   else {
     e = tuInvalido(d, a, v.toInt());
-    if (!e.length()) e = tuFaz(d, a, String(v.toInt()), r);
+    if (!e.length()) e = a == "criar" ? agendaFaz(d, p["p"]["t"] | "", p["p"]["q"] | "", r) : tuFaz(d, a, String(v.toInt()), r);
     if (e.length()) r["erro"] = e; else r["ok"] = true;
   }
   r["id"] = p["id"];
@@ -882,6 +943,7 @@ void askLLM(const String &q) {
     "X tempo (0.5 = 30 segundos), senao \"time\":\"HH:MM\" com \"date\":\"AAAA-MM-DD\" so se disserem um dia e \"days\":\"todos|uteis|fim_de_semana|seg,qua\" so se for "
     "repetir; \"label\" com o motivo se disserem; \"song\" com uma das prontas se pedirem musica no alarme (sem usar s); para cancelar, \"id\" "
     "dos DADOS ou \"all\":true. Se perguntarem quais alarmes tem, mande SEMPRE f com listar, e nunca fale o id. Se faltar a hora, pergunte sem mandar f; "
+    "criar tarefa ou compromisso: f create_task, a {\"app\":\"taskmaster|devkanban\",\"title\":\"o que fazer\",\"when\":\"dia e hora com as palavras da pessoa, ou vazio\"}; "
     "luz ou ventilador da casa: f home_device, a {\"device\":\"luz|ventilador\",\"action\":\"ligar|desligar|estado\"}; \"a luz\" sem cor e SEMPRE a da casa; se perguntarem se esta ligado, mande SEMPRE f com estado; "
     "suas luzes coloridas, so quando disserem uma cor ou suas luzes: f set_light, a {\"color\":\"verde|amarelo|vermelho|todas|apagar|automatico\",\"blink\":true ou false}; "
     "seu braco: f move_arm, a {\"action\":\"wave|spin|dance\"}. "

@@ -49,13 +49,13 @@ const WA_NAO=/\b(n[a\u00e3]o|cancela|espera|pera|muda|troca|errado)\b/i;
 const SEM_SENHA:Resposta={erro:'digite a senha da casa aqui na tela e peca de novo'};
 function lerSenha(){try{return localStorage.getItem('senha')||''}catch(e){return ''}}
 function temSenha(){const t=!!lerSenha();if(!t)senhaf.hidden=false;return t}
-async function mandarNuvem(d:string,c:string,v:string,p:string):Promise<any>{
-  return await(await fetch('/nuvem',{method:'POST',body:new URLSearchParams({d,c,v,p})})).json();
+async function mandarNuvem(d:string,c:string,v:string,p:string,mais:Record<string,string>={}):Promise<any>{
+  return await(await fetch('/nuvem',{method:'POST',body:new URLSearchParams({d,c,v,p,...mais})})).json();
 }
-async function nuvem(d:string,c:string,v=''):Promise<Resposta>{
+async function nuvem(d:string,c:string,v='',mais?:Record<string,string>):Promise<Resposta>{
   if(!temSenha())return SEM_SENHA;
   try{
-    const r=await mandarNuvem(d,c,v,lerSenha());
+    const r=await mandarNuvem(d,c,v,lerSenha(),mais);
     if(r.senha){localStorage.removeItem('senha');senhaf.hidden=false}
     if(!r.id)return r;
     for(let i=0;i<60;i++){
@@ -65,6 +65,10 @@ async function nuvem(d:string,c:string,v=''):Promise<Resposta>{
     }
   }catch(e){return {erro:'sem resposta do Zé. Confira o aparelho antes de tentar de novo'}}
   return {erro:'demorou demais. Confira o aparelho antes de tentar de novo'};
+}
+async function criarTarefa(p:Pedido):Promise<Resposta>{
+  const r=await nuvem(p.app,'criar','',{t:p.titulo,q:p.quando?p.quando.toISOString():''});
+  return r.erro?r:{ok:true,fala:falaTarefa(p,r.onde)};
 }
 async function mexerAr(acao?:string,graus?:unknown):Promise<Resposta>{
   const r=await nuvem('ar',acao||'',String(graus??''));

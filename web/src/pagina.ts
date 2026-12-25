@@ -34,7 +34,7 @@ function draw(d:Estado|null){
   if(pediu===1&&!d.ans)pediu=2;                // a resposta antiga ja saiu: a proxima e a minha
 }
 let pediu=0,alTocando:boolean|undefined;
-const DO_TEXTO=['alarm','pool_pump','air_conditioner','mac_open','mac_search','home_device','set_light','move_arm'];
+const DO_TEXTO=['alarm','pool_pump','air_conditioner','mac_open','mac_search','home_device','create_task','set_light','move_arm'];
 async function responder(d:Estado){                   // executa primeiro, para nao dizer que fez se deu erro
   let t=d.ans;
   if(d.cmd)try{
@@ -70,6 +70,12 @@ async function ask(t:string){
       ans.textContent='Nao entendi. Posso '+b.acao+' a bomba? Responda so sim ou nao.';fala(ans.textContent);return;
     }
     bomba=null;                                // mudou de assunto: cancela
+  }
+  const pt=!agentOn&&tarefaPedida(t);          // tarefa: na hora, sem esperar o Gemini
+  if(pt){
+    ans.textContent='...';
+    const r=typeof pt==='string'?{erro:pt}:await criarTarefa(pt);
+    ans.textContent=r.erro?'Nao consegui: '+r.erro:(r as Resposta).fala||'';fala(ans.textContent);return;
   }
   const pb=!agentOn&&bombaPedido(t);           // pedido claro da bomba: pergunta na hora, sem esperar o Gemini
   if(pb){

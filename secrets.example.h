@@ -32,6 +32,12 @@
 // #define TUYA_BOMBA  "id do interruptor da bomba"
 // #define ZE_SENHA    "123456"
 
+// Opcional: criar tarefas no Task Master e no DevKanban (Neon). A chave e a registrada com banco/ze.sql de cada app.
+// #define TASK_CHAVE "64 caracteres hexadecimais ao acaso"   // openssl rand -hex 32
+// #define TASK_NEON  "ep-nome-do-projeto|c-2.sa-east-1.aws.neon.tech"
+// #define DEV_CHAVE  "outra chave"
+// #define DEV_NEON   "ep-nome-do-projeto|c-2.sa-east-1.aws.neon.tech"
+
 // Opcional: uso fora de casa, por um EMQX Serverless (plano gratuito) e a pagina de docs/ no GitHub Pages.
 // #define REMOTO_HOST   "xxxx.ala.us-east-1.emqxsl.com"
 // #define REMOTO_USER   "usuario"

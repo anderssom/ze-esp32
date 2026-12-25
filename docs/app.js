@@ -1,4 +1,108 @@
 "use strict";
+const APP_NOME = { task: 'Task Master', dev: 'DevKanban' };
+const liso = (t) => [...t.normalize('NFC')].map(c => c.length > 1 ? ' ' : c.normalize('NFD')[0].toLowerCase()[0]).join('');
+const SEMANA = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function lerQuando(texto, agora = new Date()) {
+    let orig = texto.normalize('NFC'), f = liso(orig);
+    const tira = (r) => {
+        const m = r.exec(f);
+        if (!m)
+            return null;
+        orig = orig.slice(0, m.index) + ' ' + orig.slice(m.index + m[0].length);
+        f = f.slice(0, m.index) + ' ' + f.slice(m.index + m[0].length);
+        return m;
+    };
+    const antes = '(?:\\b(?:para|pra|pro|no|na|em|de|nesta|nesse|neste|essa|esse|proxim[oa]) )*(?:\\b(?:o|a|proxim[oa]) )?';
+    let h = -1, min = 0;
+    let m = tira(/(?:\b(?:para|pra) )?\b(?:as|a partir das|ate as) (\d{1,2})(?:(?::| ?h ?| e )(\d{2}))?(?: ?(?:horas?|hrs?|h))?(?: e (meia))?(?: d[ae] (manha|tarde|noite))?(?![\d:\/])/)
+        || tira(/\b(\d{1,2})(?::(\d{2})| ?h ?(\d{2})?\b)()(?: d[ae] (manha|tarde|noite))?/);
+    if (m) {
+        const tres = m.length === 6;
+        h = +m[1];
+        min = tres ? +(m[2] || m[3] || 0) : m[3] ? 30 : +(m[2] || 0);
+        const parte = tres ? m[5] : m[4];
+        if ((parte === 'tarde' || parte === 'noite') && h < 12)
+            h += 12;
+        if (h > 23 || min > 59)
+            return null;
+    }
+    else if (tira(/(?:\b(?:ao|as) )?\bmeio[ -]dia\b/))
+        h = 12;
+    const dia = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+    let achou = true;
+    const mais = (n) => dia.setDate(dia.getDate() + n);
+    const data = (d, mes, ano) => {
+        const x = new Date(ano ?? dia.getFullYear(), mes < 0 ? dia.getMonth() : mes, d);
+        if (mes < 0) {
+            if (x < dia || x.getDate() !== d)
+                x.setFullYear(dia.getFullYear(), dia.getMonth() + 1, d);
+        }
+        else if (ano === undefined && x < dia)
+            x.setFullYear(x.getFullYear() + 1, mes, d);
+        if (x.getDate() !== d)
+            return false;
+        dia.setTime(x.getTime());
+        return true;
+    };
+    if (tira(new RegExp(antes + '\\bdepois de amanha\\b')))
+        mais(2);
+    else if (tira(new RegExp(antes + '\\bamanha\\b')))
+        mais(1);
+    else if (tira(new RegExp(antes + '\\bhoje\\b')))
+        mais(0);
+    else if (m = tira(new RegExp(antes + '(?:\\bdia )?\\b(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}))?\\b'))) {
+        if (+m[2] < 1 || +m[2] > 12 || !data(+m[1], +m[2] - 1, m[3] ? +m[3] : undefined))
+            return null;
+    }
+    else if (m = tira(new RegExp(antes + '\\bdia (\\d{1,2}|primeiro)(?: de (' + MESES.join('|') + '))?\\b'))) {
+        if (!data(m[1] === 'primeiro' ? 1 : +m[1], m[2] ? MESES.indexOf(m[2]) : -1))
+            return null;
+    }
+    else if (m = tira(new RegExp(antes + '\\b(' + SEMANA.join('|') + ')(?:[ -]feira)?(?= *$| *,| +(?:de manha|a tarde|a noite)\\b)'))) {
+        let n = (SEMANA.indexOf(m[1]) - dia.getDay() + 7) % 7;
+        if (!n && h >= 0 && h * 60 + min <= agora.getHours() * 60 + agora.getMinutes() || !n && h < 0)
+            n = 7;
+        mais(n);
+    }
+    else
+        achou = false;
+    let resto = orig.replace(/\s+/g, ' ').trim();
+    resto = resto.replace(/(?:[\s,.;:-]+|\s+(?:para|pra|no|na|em|de|as|às|e))+$/i, '').replace(/^[\s,.;:-]+/, '');
+    if (!achou && h < 0)
+        return { resto, quando: null, semHora: false };
+    dia.setHours(h < 0 ? 9 : h, min, 0, 0);
+    if (!achou && dia <= agora)
+        dia.setDate(dia.getDate() + 1);
+    return { resto, quando: dia, semHora: h < 0 };
+}
+function tarefaPedida(t, agora = new Date()) {
+    let o = t.normalize('NFC').replace(/[.!]+$/, '').trim(), f = liso(o);
+    const corta = (r) => { const m = r.exec(f); if (!m)
+        return null; o = (o.slice(0, m.index) + ' ' + o.slice(m.index + m[0].length)).trim(); f = liso(o); return m; };
+    corta(/^(?:(?:oi|ei|o) )?(?:ze,? )?(?:por favor,? )?(?:pode |quero que voce )?/);
+    const v = corta(/^(agend(?:a|e|ar)|anot(?:a|e|ar)|cri(?:a|e|ar)|adicion(?:a|e|ar)|coloc(?:a|ar)|coloque|marc(?:a|ar)|marque|bota|poe|lanca)\b/);
+    if (!v)
+        return null;
+    const item = corta(/^(?:uma? )?(?:nova? )?(?:tarefa|atividade|cartao|projeto)\b/);
+    const app = corta(/(?:\b(?:no|na|em|para o|pro|do) )?\b(?:(?:app )?(?:t[ae][sc][ck]?o? ?m[ae]ster)|(?:de[vf]e? ?)?(?:k|c)am?n?ban)\b/);
+    if (!item && !app && !/^(?:agend|anot)/.test(v[1]))
+        return null;
+    if (!app && /^(?:um |o )?(?:alarme|despertador|timer|cronometro)\b/.test(f))
+        return null;
+    o = o.replace(/^[\s,:;-]+/, '').replace(/^(?:para mim|de|que|pra|para)\s+/i, '');
+    const q = lerQuando(o, agora);
+    if (!q)
+        return 'nao entendi o dia ou a hora. Diga, por exemplo: sexta as 10 horas';
+    if (q.resto.length < 2)
+        return 'faltou dizer o nome da tarefa';
+    return { app: app && /ban\b/.test(app[0].toLowerCase()) || !app && /cartao|projeto/.test(item?.[0] || '') ? 'dev' : 'task',
+        titulo: (q.resto[0].toUpperCase() + q.resto.slice(1)).slice(0, 200), quando: q.quando, semHora: q.semHora };
+}
+function falaTarefa(p, onde) {
+    return 'Criei no ' + APP_NOME[p.app] + (onde ? ', em ' + onde : '') + ': ' + p.titulo + (p.quando ? ', ' + p.quando.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) +
+        ' as ' + p.quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (p.semHora ? ' (voce nao disse a hora)' : '') : '') + '.';
+}
 const $ = (s) => document.querySelector(s);
 const aviso = (t) => { $('#aviso').textContent = t; };
 const txt = new TextEncoder(), ler = new TextDecoder();
@@ -228,6 +332,26 @@ $('#parar').onclick = () => alarme('stop');
 $('#soneca').onclick = () => alarme('snooze');
 setInterval(() => { if (pronto && !document.hidden && !vendo)
     alarme('list'); }, 20000);
+async function tarefa(p) {
+    aviso('...');
+    const r = await pedir(p.app, 'criar', '', { t: p.titulo, q: p.quando ? p.quando.toISOString() : '' });
+    aviso(r.erro ? 'Nao consegui: ' + r.erro : falaTarefa(p, r.onde));
+    return !r.erro;
+}
+$('#criar').onclick = async () => {
+    const t = $('#titulo'), q = $('#quando'), b = $('#criar'), titulo = t.value.trim();
+    if (!titulo) {
+        aviso('Escreva o que fazer.');
+        t.focus();
+        return;
+    }
+    b.disabled = true;
+    if (await tarefa({ app: $('#qualapp').value, titulo, quando: q.value ? new Date(q.value) : null, semHora: false })) {
+        t.value = '';
+        q.value = '';
+    }
+    b.disabled = false;
+};
 async function cara(m) { aviso('...'); const r = await pedir('cara', String(m)); aviso(r.erro ? 'Nao consegui: ' + r.erro : 'O Zé ficou ' + HUMOR[m] + '!'); }
 let conf = null;
 function pedido(d, c, v = '') {
@@ -266,8 +390,10 @@ if (Voz) {
         r.lang = 'pt-BR';
         aviso('ouvindo...');
         r.onresult = (e) => {
-            const t = e.results[0][0].transcript, p = entender(t);
-            if (p)
+            const t = e.results[0][0].transcript, k = tarefaPedida(t), p = k ? null : entender(t);
+            if (k)
+                typeof k === 'string' ? aviso('Nao consegui: ' + k) : tarefa(k);
+            else if (p)
                 p.d === 'cara' ? cara(+p.c) : p.d === 'alarme' ? alarme(p.c, p.p) : pedido(p.d, p.c, p.v);
             else
                 aviso('Ouvi "' + t + '". Diga, por exemplo: acende a luz.');

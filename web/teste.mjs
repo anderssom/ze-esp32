@@ -33,3 +33,28 @@ for(const [t,n] of [['Modo feliz',1],['modo feliz.',1],['Zé, modo feliz!',1],['
  {as.equal(hum(t),n,t);as.deepEqual([ent(t)?.d,ent(t)?.c],['cara',String(n)],t)}
 for(const t of ['nao fica triste','toca noite feliz','estou feliz','fica','modo','faz um cafe','feliz natal','desliga o modo feliz','liga a luz','fica feliz amanha','por que voce fica triste?x'])as.equal(hum(t),-1,t);
 for(const t of ['me acorda as 27','timer de 0 minutos','nao para o alarme','me acorda as 7 amanha'])as.equal(ent(t),null,t);
+
+// tarefas: sexta-feira, 25/12/2026, 14:30
+const ag=new Function(cs.slice(cs.indexOf('const APP_NOME'),cs.indexOf('function falaTarefa'))+';return {t:tarefaPedida,q:lerQuando}')(),AG=new Date(2026,11,25,14,30);
+const dt=d=>d&&[d.getDate(),d.getMonth()+1,d.getHours(),d.getMinutes()].join(' ');
+for(const [t,app,titulo,q] of [
+ ['agenda no Task Master pagar a luz sexta às 10h','task','Pagar a luz','1 1 10 0'],
+ ['Agenda no task master: pagar a luz, sexta-feira às 10 horas.','task','Pagar a luz','1 1 10 0'],
+ ['Zé, anota no taskmaster comprar cloro amanhã','task','Comprar cloro','26 12 9 0'],
+ ['cria uma tarefa lavar o carro sábado às 3 da tarde','task','Lavar o carro','26 12 15 0'],
+ ['cria tarefa no DevKanban revisar o login dia 5 às 14:30','dev','Revisar o login','5 1 14 30'],
+ ['adiciona no dev kanban corrigir o site','dev','Corrigir o site',null],
+ ['criar cartão testar API hoje às 8 da noite','dev','Testar API','25 12 20 0'],
+ ['agenda dentista depois de amanhã às 9 e meia','task','Dentista','27 12 9 30'],
+ ['agende reunião com o João na próxima segunda às 10h30','task','Reunião com o João','28 12 10 30'],
+ ['anota pagar segunda via do boleto amanhã','task','Pagar segunda via do boleto','26 12 9 0'],
+ ['agenda médico dia 10 de março às 7','task','Médico','10 3 7 0'],
+ ['agenda médico 10/03 às 7','task','Médico','10 3 7 0'],
+ ['anota pagar a luz às 10h no task master','task','Pagar a luz','26 12 10 0'],
+ ['agenda buscar encomenda às 18h','task','Buscar encomenda','25 12 18 0'],
+ ['agenda almoço domingo ao meio-dia','task','Almoço','27 12 12 0'],
+ ['anota comprar 2 lâmpadas de 60 watts','task','Comprar 2 lâmpadas de 60 watts',null]]){
+ const r=ag.t(t,AG);as(r&&typeof r==='object',t+' -> '+r);as.deepEqual([r.app,r.titulo,dt(r.quando)],[app,titulo,q],t)}
+for(const t of ['liga a luz','coloca o ar em 23 graus','marca um alarme para as 6:30','me acorda às 7','agenda um alarme às 7','modo feliz','cria uma página sobre café','abre minha agenda','para o alarme','que horas são'])as.equal(ag.t(t,AG),null,t);
+for(const t of ['agenda dentista dia 32','agenda dentista às 27 horas','agenda no task master','cria uma tarefa amanhã às 10h','agenda prova 30/02'])as.equal(typeof ag.t(t,AG),'string',t);
+as.equal(dt(ag.q('',AG).quando),null);console.log('tarefas ok');
