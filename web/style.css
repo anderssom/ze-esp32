@@ -38,10 +38,6 @@ main,section{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-con
 .casa .ligado{background:#eab308;color:#000}
 .casa button:disabled{opacity:.6}
 .fora{display:block;background:#22c55e;color:#000;border-radius:12px;padding:14px;text-align:center}
-.humores{grid-template-columns:repeat(3,minmax(0,1fr))}
-.humores button{color:#000;font-size:14px;padding:10px 4px}
-#m1{background:#22c55e}#m3{background:#ef4444}#m2{background:#60a5fa}
-#m5{background:#eab308}#m6{background:#f97316}#m4{background:#7c3aed;color:#fff}
 /* tablet, PC e celular deitado: conversa de um lado, atalhos do outro */
 @media (min-width:720px){
   main{grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}

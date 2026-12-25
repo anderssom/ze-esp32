@@ -21,6 +21,14 @@
   <section><h2>&#127946; bomba <small id=ebomba>...</small></h2>
     <button data-d=bomba data-c=ligar>ligar</button><button data-d=bomba data-c=desligar>desligar</button>
     <button id=ver>atualizar</button></section>
+  <section class=alarmes><h2>&#9200; alarmes</h2>
+    <div id=toca hidden><button id=parar>PARAR ALARME</button><button id=soneca>mais 10 minutos</button></div>
+    <input id=hora type=time aria-label="hora do alarme">
+    <select id=dias aria-label=repetir><option value=0>uma vez<option value=127>todo dia<option value=62>seg a sex<option value=65>sab e dom</select>
+    <button id=marcar>marcar</button>
+    <input id=min type=number inputmode=numeric min=1 max=1440 placeholder=minutos aria-label="minutos do timer">
+    <button id=timer class=dois>&#9203; iniciar timer</button>
+    <div id=lista></div></section>
   <button id=esquecer>esquecer este aparelho</button>
 </main>
 <script src=app.js></script>

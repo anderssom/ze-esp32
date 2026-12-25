@@ -55,6 +55,7 @@ async function ask(t:string){
   if(alTocando&&/^(par[ae]r?|chega|sil[e\u00ea]ncio|deslig(a|ar|ue)|acordei|ok)( o)?( alarme)?[.!]*$/i.test(t.trim())){   // sem esperar o Gemini
     ans.textContent=(await alarme({action:'parar'})).fala||'';return;
   }
+  if(!agentOn&&/^(par[ae]r?|chega)( (a|de|com a))? m[uú]sica[.!]*$/i.test(t.trim())){await pararMusica();ans.textContent='Parei a musica.';return}
   if(!agentOn&&bomba){                         // o Ze perguntou se pode mexer na bomba: esta e a resposta
     const b=bomba;lastUserAt=Date.now();lastUserText=t;
     if(bombaSim(t,b.acao)){
@@ -134,10 +135,6 @@ verCasa();
 go.onclick=()=>ask(q.value);
 q.addEventListener('keydown',e=>{if(e.key==='Enter')ask(q.value)});
 document.querySelectorAll<HTMLElement>('[data-q]').forEach(b=>b.onclick=()=>ask(b.dataset.q||''));
-for(let i=1;i<7;i++){
-  const b=document.getElementById('m'+i);
-  if(b)b.onclick=async()=>draw(await req('/mood?m='+i));
-}
 let dgKey='',dgUrl='',rec:MediaRecorder|null=null,chunks:Blob[]=[],gravando=false;
 (async()=>{try{dgKey=await(await fetch('/dgkey')).text();
                 dgUrl=await(await fetch('/dgurl')).text()}catch(e){}})();

@@ -25,3 +25,6 @@ const ent=new Function(rs.slice(rs.indexOf('function entender'),rs.indexOf('func
 for(const [t,d,c,v] of [['Acende a luz','luz','ligar'],['desliga o ventilador','ventilador','desligar'],['liga o ar condicionado','ar','ligar'],['desligue a bomba da piscina','bomba','desligar'],['coloca o ar em 23 graus','ar','temp','23']])
  {const r=ent(t);as(r,t);as.equal(r.d,d,t);as.equal(r.c,c,t);as.equal(r.v,v,t)}
 for(const t of ['nao liga a bomba','liga a bomba amanha','o ar em 50','liga','a luz esta ligada?'])as.equal(ent(t),null,t);
+for(const [t,c,p] of [['Me acorda às 7','add',{t:'07:00'}],['marca um alarme para as 6:30','add',{t:'06:30'}],['timer de 10 minutos','add',{s:'600'}],['para o alarme','stop',undefined]])
+ {const r=ent(t);as(r,t);as.equal(r.c,c,t);as.deepEqual(r.p,p,t)}
+for(const t of ['me acorda as 27','timer de 0 minutos','nao para o alarme','me acorda as 7 amanha'])as.equal(ent(t),null,t);

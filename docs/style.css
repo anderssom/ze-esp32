@@ -5,10 +5,12 @@ small{font-weight:400;color:#bbb}
 #aviso{padding:16px;background:#1b1b1b;border-radius:14px;text-align:center;font-weight:400;line-height:1.4;min-height:56px;margin-bottom:12px}
 #parear{font-weight:400;line-height:1.5}
 main{display:grid;gap:12px}
-button,select{font:inherit;color:inherit;min-height:52px;border:0;border-radius:12px;background:#2c2c2c;padding:10px 6px;min-width:0;color-scheme:dark;cursor:pointer;touch-action:manipulation}
+button,select,input{font:inherit;color:inherit;min-height:52px;border:0;border-radius:12px;background:#2c2c2c;padding:10px 6px;min-width:0;color-scheme:dark;cursor:pointer;touch-action:manipulation}
 button:active{filter:brightness(1.25)}button:disabled{opacity:.5}
 :focus-visible{outline:3px solid #60c8ff;outline-offset:2px}
 .par,#conf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.par button{min-height:92px;font-size:18px}.par small{display:block}
 .ligado{background:#eab308;color:#000}.ligado small{color:#222}
 section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:#1b1b1b;border-radius:14px;padding:12px}
+.dois{grid-column:span 2}#toca,#lista{grid-column:1/-1;display:grid;gap:8px}#parar{background:#ef4444;min-height:64px}
+.alarme{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:400}.alarme span{min-width:0;overflow-wrap:anywhere}
 #sim{background:#22c55e;color:#000}#falar{background:#a855f7}#esquecer{background:none;color:#999;font-weight:400}

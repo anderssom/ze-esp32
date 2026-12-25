@@ -116,6 +116,7 @@ const int SFX[NMOODS][4][2] = {
 
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 Servo arm;
+typedef std::function<String(const char *)> Pega;   // de onde vem os campos de um pedido
 struct Step { int8_t d; uint16_t ms; };   // no topo: a IDE poe os prototipos antes das funcoes
 
 // ---- alarmes: ficam na memoria da placa e tocam mesmo com a pagina fechada ----
@@ -492,28 +493,27 @@ bool lerNumeros(const String &t, char sep, int *a, int *b, int *c = nullptr) {
 }
 
 // a=add (s=segundos | t=HH:MM [d=AAAA-MM-DD] [r=dias]) [x=texto] [n=notas] | del (id | t | todos) | stop | snooze | list
-void alarmeWeb() {
-  String a = web.arg("a"), n = web.arg("n");
+void alarmeFaz(const Pega &arg, JsonDocument &d) {   // so no loop: ele tambem le a lista
+  String a = arg("a"), n = arg("n");
   const char *err = nullptr;
-  JsonDocument d;
   time_t t = time(nullptr);
   int h = -1, m = -1;
-  bool temHora = lerNumeros(web.arg("t"), ':', &h, &m) && h < 24 && m < 60;
+  bool temHora = lerNumeros(arg("t"), ':', &h, &m) && h < 24 && m < 60;
   if (a == "add") {
     time_t q = 0;
-    uint8_t dias = web.arg("r").toInt() & 127;
+    uint8_t dias = arg("r").toInt() & 127;
     if (n.length() > 1500) n = "";
     if (t < HORA_OK) err = "ainda nao acertei o relogio pela internet";
-    else if (web.hasArg("s")) {
-      long s = web.arg("s").toInt();
+    else if (arg("s").length()) {
+      long s = arg("s").toInt();
       dias = 0;
       if (s < 5 || s > 366L * 86400) err = "use de 5 segundos ate 1 ano"; else q = t + s;
     }
     else if (!temHora) err = "faltou a hora do alarme, por exemplo 07:00";
-    else if (web.arg("d").length() && !dias) {
+    else if (arg("d").length() && !dias) {
       struct tm x = {};
       int Y = 0, M = 0, D = 0;
-      lerNumeros(web.arg("d"), '-', &Y, &M, &D);
+      lerNumeros(arg("d"), '-', &Y, &M, &D);
       x.tm_year = Y - 1900; x.tm_mon = M - 1; x.tm_mday = D; x.tm_hour = h; x.tm_min = m; x.tm_isdst = -1;
       q = mktime(&x);
       if (Y < 2024 || x.tm_mday != D || x.tm_mon != M - 1) err = "data invalida";
@@ -521,13 +521,13 @@ void alarmeWeb() {
       else if (q > t + 366L * 86400) err = "so marco alarme para ate 1 ano";
     }
     else q = proxima(h, m, dias, t);
-    if (!err) err = alCriar(d, q, dias, web.arg("x"), n);
+    if (!err) err = alCriar(d, q, dias, arg("x"), n);
   } else if (a == "del") {
     int c = 0;
     for (int i = alN - 1; i >= 0; i--) {
       struct tm x;
       localtime_r(&al[i].quando, &x);
-      if (web.hasArg("todos") || (web.hasArg("id") ? al[i].id == web.arg("id").toInt()
+      if (arg("todos").length() || (arg("id").length() ? al[i].id == arg("id").toInt()
                                                  : temHora && x.tm_hour == h && x.tm_min == m)) { alTirar(i); c++; }
     }
     if (c) alSalvar();
@@ -549,9 +549,24 @@ void alarmeWeb() {
     JsonObject o = l.add<JsonObject>();
     o["id"] = al[i].id; o["quando"] = quandoTxt(al[i].quando); o["dias"] = al[i].dias; o["txt"] = al[i].txt;
   }
+  d["tocando"] = alOn;
+}
+void alarmeWeb() {
+  JsonDocument d;
+  alarmeFaz([](const char *n) { return web.arg(n); }, d);
   String o;
   serializeJson(d, o);
   web.send(200, "application/json", o);
+}
+// pedido que chegou de fora: a tarefa de rede deixa aqui e espera o loop executar
+JsonDocument *alPed = nullptr, *alRes = nullptr;
+volatile bool alEspera = false;
+void alarmeDeFora() {
+  if (!alEspera) return;
+  JsonObjectConst p = (*alPed)["p"];
+  alarmeFaz([p](const char *n) { return !strcmp(n, "a") ? (*alPed)["c"].as<String>() : p[n].isNull() ? String("") : p[n].as<String>(); }, *alRes);
+  tTouch = millis();
+  alEspera = false;
 }
 
 // ---------------- o modelo ----------------
@@ -751,8 +766,9 @@ void mqEvento(void *, esp_event_base_t, int32_t id, void *dado) {
   }
 }
 bool remotoVale(const String &m, JsonDocument &p) {
-  static String vistos[16];
-  static uint32_t vistoEm[16];
+  const int N = 40;
+  static String vistos[N];
+  static uint32_t vistoEm[N];
   static int n = 0;
   static int64_t ligou = 0;                     // nada de antes de a placa ligar vale: a lista de vistos comeca vazia
   int64_t agora = (int64_t)time(nullptr) * 1000;
@@ -765,9 +781,9 @@ bool remotoVale(const String &m, JsonDocument &p) {
   int64_t t = p["t"] | (int64_t)0;
   String id = p["id"] | "";
   if (id.length() < 8 || id.length() > 32 || t < ligou || llabs(agora - t) > 30000) return false;
-  for (int i = 0; i < 16; i++) if (vistos[i] == id) return false;
-  if (vistos[n].length() && millis() - vistoEm[n] < 65000) return false;   // mais de 16 por minuto: nao da para garantir que nao repete
-  vistos[n] = id; vistoEm[n] = millis(); n = (n + 1) % 16;
+  for (int i = 0; i < N; i++) if (vistos[i] == id) return false;
+  if (vistos[n].length() && millis() - vistoEm[n] < 65000) return false;   // mais de 40 por minuto: nao da para garantir que nao repete
+  vistos[n] = id; vistoEm[n] = millis(); n = (n + 1) % N;
   return true;
 }
 void remotoTarefa() {                           // roda na tarefa de rede
@@ -779,6 +795,10 @@ void remotoTarefa() {                           // roda na tarefa de rede
   if (!remotoVale(m, p)) { Serial.println("fora de casa: pedido recusado"); return; }
   String d = p["d"] | "", a = p["c"] | "", v = p["v"] | "";
   if (d == "luz" || d == "ventilador") casaFaz(d, a, r);
+  else if (d == "alarme") {
+    alPed = &p; alRes = &r; alEspera = true;
+    while (alEspera) vTaskDelay(5 / portTICK_PERIOD_MS);
+  }
   else {
     e = tuInvalido(d, a, v.toInt());
     if (!e.length()) e = tuFaz(d, a, String(v.toInt()), r);
@@ -798,6 +818,7 @@ void remotoInicia() {
   c.credentials.username = REMOTO_USER;
   c.credentials.authentication.password = REMOTO_PASS;
   c.session.keepalive = 45;
+  c.buffer.out_size = 3072;                     // a lista de alarmes pode ser grande
   mq = esp_mqtt_client_init(&c);
   if (!mq) return;
   esp_mqtt_client_register_event(mq, MQTT_EVENT_ANY, mqEvento, nullptr);
@@ -1479,6 +1500,7 @@ void setup() {
 
 void loop() {
   web.handleClient();
+  alarmeDeFora();
   uint32_t now = millis();
 
   static uint32_t lastBtn = 0;

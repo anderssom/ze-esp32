@@ -5,6 +5,15 @@ const txt = new TextEncoder(), ler = new TextDecoder();
 let acesso = null, chave = null, ws = null, pronto = false, resto = new Uint8Array(0), espera = 2000;
 const pend = new Map();
 function entender(t) {
+    const f = t.toLowerCase().normalize('NFD').replace(/[^a-z0-9: ]/g, '').trim();
+    if (/^(para|pare|parar|desliga|desligue|desligar) o alarme$/.test(f))
+        return { d: 'alarme', c: 'stop' };
+    let x = /^(?:(?:coloca|coloque|marca|marque|inicia|poe|bota) )?(?:um )?(?:timer|cronometro) (?:de |para )?(\d{1,4}) minutos?$/.exec(f);
+    if (x && +x[1])
+        return { d: 'alarme', c: 'add', p: { s: String(+x[1] * 60) } };
+    x = /^(?:me acord[ae]|(?:(?:coloca|coloque|marca|marque|poe|bota) )?(?:um |o )?(?:alarme|despertador)(?: para)?) (?:as )?(\d{1,2})(?:(?::|h| e )(\d{2}))?(?: ?(?:horas?|h))?$/.exec(f);
+    if (x && +x[1] < 24 && +(x[2] || 0) < 60)
+        return { d: 'alarme', c: 'add', p: { t: x[1].padStart(2, '0') + ':' + (x[2] || '00') } };
     const p = t.toLowerCase().normalize('NFD').replace(/[^a-z0-9? ]/g, '').replace(/ +/g, ' ').trim()
         .replace(/^ze /, '').replace(/^por favor /, '').replace(/^pode /, '').replace(/ por favor$/, '').replace(/ agora$/, '');
     let m = /^(ligu?|acend|deslig|desligu|apag|apagu)(?:a|e|ar|er) (?:a |o )?(luz|ventilador|ar|ar condicionado|bomba|bomba da piscina)$/.exec(p);
@@ -95,16 +104,16 @@ setInterval(() => { if (pronto)
     manda(pacote(0xC0, new Uint8Array(0))); }, 25000);
 const hex = (b) => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
 const assina = async (s) => hex(new Uint8Array(await crypto.subtle.sign('HMAC', chave, txt.encode(s))));
-async function pedir(d, c, v = '') {
+async function pedir(d, c, v = '', p) {
     if (!pronto || !acesso)
         return { erro: 'ainda sem conexao. Espere um instante' };
     const id = hex(crypto.getRandomValues(new Uint8Array(8)));
-    const j = JSON.stringify({ t: Date.now(), id, d, c, v });
+    const j = JSON.stringify({ t: Date.now(), id, d, c, v, p });
     const s = await assina('pede|' + j);
     return new Promise(ok => {
         const fim = setTimeout(() => {
             pend.delete(id);
-            ok({ erro: 'o Zé nao respondeu. Veja se ele esta ligado' + (c === 'estado' ? '' : ' e confira o aparelho antes de tentar de novo') });
+            ok({ erro: 'o Zé nao respondeu. Veja se ele esta ligado' + (c === 'estado' || c === 'list' ? '' : ' e confira o aparelho antes de tentar de novo') });
         }, 25000);
         pend.set(id, r => { clearTimeout(fim); pend.delete(id); ok(r); });
         manda(pacote(0x30, junta(campo('ze/' + acesso.c + '/pede'), txt.encode(s + '.' + j))));
@@ -112,7 +121,7 @@ async function pedir(d, c, v = '') {
 }
 async function chegou(m) {
     const j = m.slice(65);
-    if (m.length > 2000 || m[64] !== '.' || await assina('resp|' + j) !== m.slice(0, 64))
+    if (m.length > 4000 || m[64] !== '.' || await assina('resp|' + j) !== m.slice(0, 64))
         return;
     try {
         const r = JSON.parse(j);
@@ -143,6 +152,7 @@ async function atualizar() {
     if (vendo)
         return;
     vendo = true;
+    await alarme('list');
     for (const d of ['luz', 'ventilador', 'bomba', 'ar'])
         pintar(d, await pedir(d, 'estado'));
     vendo = false;
@@ -156,6 +166,49 @@ async function fazer(d, c, v = '') {
     if (!r.erro && d === 'ar')
         pintar('ar', await pedir('ar', 'estado'));
 }
+const REPETE = { 0: '', 127: ' (todo dia)', 62: ' (seg a sex)', 65: ' (sab e dom)' };
+async function alarme(c, p) {
+    if (c !== 'list')
+        aviso('...');
+    const r = await pedir('alarme', c, '', p);
+    if (r.lista) {
+        $('#toca').hidden = !r.tocando;
+        $('#lista').replaceChildren(...r.lista.map((x) => {
+            const l = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button');
+            l.className = 'alarme';
+            t.textContent = x.quando + (REPETE[x.dias] ?? ' (dias marcados)') + (x.txt ? ' - ' + x.txt : '');
+            b.textContent = 'cancelar';
+            b.onclick = () => alarme('del', { id: String(x.id) });
+            l.append(t, b);
+            return l;
+        }));
+        if (!r.lista.length)
+            $('#lista').textContent = 'nenhum alarme marcado';
+    }
+    if (c === 'list')
+        return;
+    aviso(r.erro ? 'Nao consegui: ' + r.erro : c === 'del' ? 'Alarme cancelado.' : c === 'stop' ? (r.parou ? 'Alarme parado.' : 'Nenhum alarme esta tocando.') : 'Alarme marcado para ' + r.quando + '.');
+}
+$('#marcar').onclick = () => {
+    const t = $('#hora').value;
+    if (t)
+        alarme('add', { t, r: $('#dias').value });
+    else
+        aviso('Escolha a hora do alarme.');
+};
+$('#timer').onclick = () => {
+    const m = $('#min'), n = Math.round(+m.value);
+    if (n > 0 && n <= 1440) {
+        m.value = '';
+        alarme('add', { s: String(n * 60) });
+    }
+    else
+        aviso('Diga de 1 a 1440 minutos.');
+};
+$('#parar').onclick = () => alarme('stop');
+$('#soneca').onclick = () => alarme('snooze');
+setInterval(() => { if (pronto && !document.hidden && !vendo)
+    alarme('list'); }, 20000);
 let conf = null;
 function pedido(d, c, v = '') {
     conf = null;
@@ -195,7 +248,7 @@ if (Voz) {
         r.onresult = (e) => {
             const t = e.results[0][0].transcript, p = entender(t);
             if (p)
-                pedido(p.d, p.c, p.v);
+                p.d === 'alarme' ? alarme(p.c, p.p) : pedido(p.d, p.c, p.v);
             else
                 aviso('Ouvi "' + t + '". Diga, por exemplo: acende a luz.');
         };
