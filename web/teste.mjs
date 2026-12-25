@@ -27,4 +27,9 @@ for(const [t,d,c,v] of [['Acende a luz','luz','ligar'],['desliga o ventilador','
 for(const t of ['nao liga a bomba','liga a bomba amanha','o ar em 50','liga','a luz esta ligada?'])as.equal(ent(t),null,t);
 for(const [t,c,p] of [['Me acorda às 7','add',{t:'07:00'}],['marca um alarme para as 6:30','add',{t:'06:30'}],['timer de 10 minutos','add',{s:'600'}],['para o alarme','stop',undefined]])
  {const r=ent(t);as(r,t);as.equal(r.c,c,t);as.deepEqual(r.p,p,t)}
+const cs=readFileSync(new URL('build/app.js',import.meta.url),'utf8');const hi=cs.indexOf('function humorPedido');
+const hum=new Function(cs.slice(hi,cs.indexOf('let humorAte'))+';return humorPedido')();
+for(const [t,n] of [['Modo feliz',1],['modo feliz.',1],['Zé, modo feliz!',1],['ativa o modo feliz',1],['ligar modo feliz',1],['coloca no modo triste',2],['fica feliz',1],['Fique bravo, por favor',3],['faz cara de triste',2],['faz uma cara de bravo',3],['fica com sono',4],['cara de surpreso',6],['fica curioso',5],['sorria',1],['modo normal',0],['volta ao normal',0],['entra em modo feliz',1]])
+ {as.equal(hum(t),n,t);as.deepEqual([ent(t)?.d,ent(t)?.c],['cara',String(n)],t)}
+for(const t of ['nao fica triste','toca noite feliz','estou feliz','fica','modo','faz um cafe','feliz natal','desliga o modo feliz','liga a luz','fica feliz amanha','por que voce fica triste?x'])as.equal(hum(t),-1,t);
 for(const t of ['me acorda as 27','timer de 0 minutos','nao para o alarme','me acorda as 7 amanha'])as.equal(ent(t),null,t);

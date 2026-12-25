@@ -70,7 +70,7 @@ function settings(){
      'com sede, confirme que o copo VAZIO ja esta embaixo do sensor e chame cup_start. Se der certo, '+
      'diga algo curto como "pode encher, despeja pela beirada que eu aviso". Se voltar erro, explique '+
      'o erro em poucas palavras. NAO diga que encheu por conta propria: o sistema avisa sozinho. '+
-     'Se pedirem uma expressao (fique feliz, sorria, faz cara de bravo), obedeca na hora com '+
+     'Se pedirem uma expressao (modo feliz, fique feliz, sorria, faz cara de bravo), obedeca na hora com '+
      'set_expression e comente de um jeito divertido.',
     functions:FUNCS.filter(f=>!f.name.startsWith('wa_'))})),
    speak:{provider:{type:'deepgram',version:'v2',model:cfg.voice}},
@@ -143,7 +143,8 @@ async function iniciarAgente(){
    case 'UserStartedSpeaking':
      calar();esp('/mood?m=5&w=1');touchIdle();break;        // curioso: esta ouvindo
    case 'ConversationText':
-     if(m.role==='user'){aviso('\u201c'+m.content+'\u201d');esp('/mood?m=7&w=1');lastUserAt=Date.now();lastUserText=m.content||''}  // pensando
+     if(m.role==='user'){aviso('\u201c'+m.content+'\u201d');esp('/mood?m=7&w=1');lastUserAt=Date.now();lastUserText=m.content||'';
+       const h=humorPedido(lastUserText);if(h>=0)mostraHumor(h)}  // pensando
      else{aviso(m.content);esp('/spk')}
      touchIdle();break;
    case 'FunctionCallRequest':

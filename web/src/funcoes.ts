@@ -9,7 +9,7 @@ const FUNCS=[
    required:['coin']}},
  {name:'set_expression',
   description:'Muda a expressao do rosto do Zé e segura por alguns segundos. Use para reagir '+
-              'com emocao na conversa e SEMPRE que pedirem uma cara: fique feliz, sorria, fica bravo, '+
+              'com emocao na conversa e SEMPRE que pedirem uma cara: modo feliz, fique feliz, sorria, fica bravo, '+
               'faz cara de triste, finge surpresa, cara de sono, fica curioso.',
   parameters:{type:'object',properties:{
    mood:{type:'string',enum:['neutro','feliz','triste','bravo','sono','curioso','surpreso']},
@@ -164,6 +164,7 @@ async function runFn(name:string,a:Args):Promise<Resposta>{
    return {moeda:id,preco_brl:r[id].brl,variacao_24h_pct:+(r[id].brl_24h_change||0).toFixed(2)};
  }
  if(name==='set_expression'){
+   if(Date.now()<humorAte)return {ok:true,expressao:MOODS[humorNum]};   // a pessoa pediu uma cara: a IA nao troca
    const m=Math.max(0,MOODS.indexOf(a.mood||'feliz'));
    const ms=Math.round(Math.min(30,Math.max(2,+a.seconds||6))*1000);
    esp('/mood?m='+m+'&hold='+ms);

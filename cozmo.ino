@@ -563,6 +563,14 @@ JsonDocument *alPed = nullptr, *alRes = nullptr;
 volatile bool alEspera = false;
 void alarmeDeFora() {
   if (!alEspera) return;
+  if ((*alPed)["d"] == "cara") {             // expressao pedida de fora: fica 1 minuto
+    int m = atoi((*alPed)["c"] | "0");
+    setMood((Mood)constrain(m, 0, NMOODS - 1));
+    tTouch = millis(); tReact = 0; tAnsw = 0; holdUntil = millis() + 60000;
+    (*alRes)["ok"] = true;
+    alEspera = false;
+    return;
+  }
   JsonObjectConst p = (*alPed)["p"];
   alarmeFaz([p](const char *n) { return !strcmp(n, "a") ? (*alPed)["c"].as<String>() : p[n].isNull() ? String("") : p[n].as<String>(); }, *alRes);
   tTouch = millis();
@@ -795,7 +803,7 @@ void remotoTarefa() {                           // roda na tarefa de rede
   if (!remotoVale(m, p)) { Serial.println("fora de casa: pedido recusado"); return; }
   String d = p["d"] | "", a = p["c"] | "", v = p["v"] | "";
   if (d == "luz" || d == "ventilador") casaFaz(d, a, r);
-  else if (d == "alarme") {
+  else if (d == "alarme" || d == "cara") {
     alPed = &p; alRes = &r; alEspera = true;
     while (alEspera) vTaskDelay(5 / portTICK_PERIOD_MS);
   }

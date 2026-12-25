@@ -103,6 +103,22 @@ setInterval(()=>{
 },200);
 const IDLE_MS=45000;   // sessao cobra por minuto: fecha sozinha se ficar em silencio
 const MOODS=['neutro','feliz','triste','bravo','sono','curioso','surpreso','pensando'];
+// "modo feliz", "fica bravo", "faz cara de triste": devolve o numero do humor, ou -1. A frase inteira tem que ser o pedido
+function humorPedido(t:string):number{
+  const f=t.toLowerCase().normalize('NFD').replace(/[^a-z ]/g,'').replace(/ +/g,' ').trim();
+  if(/^(?:ze )?(?:sorria|sorri|da um sorriso)(?: ze| agora| ai| por favor)*$/.test(f))return 1;
+  const m=new RegExp('^(?:oi |ei |o |por favor )*(?:ze )?(?:pode |quero que voce |quero |quero o )?'+
+    '(?:(?:ativ|lig|coloc|coloqu|bot|mud|entr|volt)(?:a|e|ar|ue) |poe )?(?:o |no |ao |em |para |pra )*'+
+    '(?:modo|humor|fica|fique|ficar|faz|faca|fazer|cara|carinha|expressao|rosto|normal$)'+
+    '(?: (?:uma|um|a|o|ai|de|com|bem|muito|mais|no|em|modo|cara|carinha|expressao|rosto|humor|ze))* ?'+
+    '(feliz|alegre|contente|triste|brav[oa]|zangad[oa]|irritad[oa]|sono|sonolent[oa]|curios[oa]|surpres[oa]|normal|neutr[oa])?'+
+    '(?: agora| ai| ze| por favor| pra mim)*$').exec(f);
+  if(!m||(!m[1]&&!/normal$/.test(f)))return -1;
+  const i=['nor|neu','fel|ale|con','tri','bra|zan|irr','son','cur','sur'].findIndex(x=>new RegExp('^(?:'+x+')').test(m[1]||'normal'));
+  return i;
+}
+let humorAte=0,humorNum=0;
+function mostraHumor(m:number){humorNum=m;humorAte=Date.now()+60000;esp('/mood?m='+m+'&hold=60000')}   // fica 1 minuto
 const WX:Record<number,string>={0:'ceu limpo',1:'quase limpo',2:'parcialmente nublado',3:'nublado',45:'neblina',
   48:'neblina',51:'garoa',53:'garoa',55:'garoa',61:'chuva fraca',63:'chuva',65:'chuva forte',
   80:'pancadas de chuva',81:'pancadas de chuva',82:'pancadas fortes',95:'trovoada'};

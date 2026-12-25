@@ -56,6 +56,8 @@ async function ask(t:string){
     ans.textContent=(await alarme({action:'parar'})).fala||'';return;
   }
   if(!agentOn&&/^(par[ae]r?|chega)( (a|de|com a))? m[uú]sica[.!]*$/i.test(t.trim())){await pararMusica();ans.textContent='Parei a musica.';return}
+  const h=humorPedido(t);
+  if(h>=0){mostraHumor(h);if(!agentOn){ans.textContent='Modo '+MOODS[h]+'!';return}}
   if(!agentOn&&bomba){                         // o Ze perguntou se pode mexer na bomba: esta e a resposta
     const b=bomba;lastUserAt=Date.now();lastUserText=t;
     if(bombaSim(t,b.acao)){

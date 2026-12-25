@@ -9,6 +9,7 @@ let acesso:Acesso|null=null,chave:CryptoKey|null=null,ws:WebSocket|null=null,pro
 const pend=new Map<string,(r:R)=>void>();
 
 // ---- entender o que a pessoa pediu (voz) ----
+const HUMOR=['neutro','feliz','triste','bravo','com sono','curioso','surpreso'];
 function entender(t:string):{d:string;c:string;v?:string;p?:Record<string,string>}|null{   // a frase inteira tem que ser o pedido
   const f=t.toLowerCase().normalize('NFD').replace(/[^a-z0-9: ]/g,'').trim();
   if(/^(para|pare|parar|desliga|desligue|desligar) o alarme$/.test(f))return {d:'alarme',c:'stop'};
@@ -16,12 +17,28 @@ function entender(t:string):{d:string;c:string;v?:string;p?:Record<string,string
   if(x&&+x[1])return {d:'alarme',c:'add',p:{s:String(+x[1]*60)}};
   x=/^(?:me acord[ae]|(?:(?:coloca|coloque|marca|marque|poe|bota) )?(?:um |o )?(?:alarme|despertador)(?: para)?) (?:as )?(\d{1,2})(?:(?::|h| e )(\d{2}))?(?: ?(?:horas?|h))?$/.exec(f);
   if(x&&+x[1]<24&&+(x[2]||0)<60)return {d:'alarme',c:'add',p:{t:x[1].padStart(2,'0')+':'+(x[2]||'00')}};
+  const h=humorPedido(t);if(h>=0)return {d:'cara',c:String(h)};
   const p=t.toLowerCase().normalize('NFD').replace(/[^a-z0-9? ]/g,'').replace(/ +/g,' ').trim()
     .replace(/^ze /,'').replace(/^por favor /,'').replace(/^pode /,'').replace(/ por favor$/,'').replace(/ agora$/,'');
   let m=/^(ligu?|acend|deslig|desligu|apag|apagu)(?:a|e|ar|er) (?:a |o )?(luz|ventilador|ar|ar condicionado|bomba|bomba da piscina)$/.exec(p);
   if(m)return {d:m[2].split(' ')[0],c:/^(des|ap)/.test(m[1])?'desligar':'ligar'};
   m=/^(?:(?:coloca|coloque|poe|bota|deixa) )?o? ?ar (?:condicionado )?(?:em|no|para|pra|a) (\d\d)(?: graus)?$/.exec(p);
   return m&&+m[1]>=16&&+m[1]<=30?{d:'ar',c:'temp',v:m[1]}:null;
+}
+
+// "modo feliz", "fica bravo", "faz cara de triste": devolve o numero do humor, ou -1. A frase inteira tem que ser o pedido
+function humorPedido(t:string):number{
+  const f=t.toLowerCase().normalize('NFD').replace(/[^a-z ]/g,'').replace(/ +/g,' ').trim();
+  if(/^(?:ze )?(?:sorria|sorri|da um sorriso)(?: ze| agora| ai| por favor)*$/.test(f))return 1;
+  const m=new RegExp('^(?:oi |ei |o |por favor )*(?:ze )?(?:pode |quero que voce |quero |quero o )?'+
+    '(?:(?:ativ|lig|coloc|coloqu|bot|mud|entr|volt)(?:a|e|ar|ue) |poe )?(?:o |no |ao |em |para |pra )*'+
+    '(?:modo|humor|fica|fique|ficar|faz|faca|fazer|cara|carinha|expressao|rosto|normal$)'+
+    '(?: (?:uma|um|a|o|ai|de|com|bem|muito|mais|no|em|modo|cara|carinha|expressao|rosto|humor|ze))* ?'+
+    '(feliz|alegre|contente|triste|brav[oa]|zangad[oa]|irritad[oa]|sono|sonolent[oa]|curios[oa]|surpres[oa]|normal|neutr[oa])?'+
+    '(?: agora| ai| ze| por favor| pra mim)*$').exec(f);
+  if(!m||(!m[1]&&!/normal$/.test(f)))return -1;
+  const i=['nor|neu','fel|ale|con','tri','bra|zan|irr','son','cur','sur'].findIndex(x=>new RegExp('^(?:'+x+')').test(m[1]||'normal'));
+  return i;
 }
 
 // ---- MQTT 3.1.1 por WebSocket: so o necessario (conectar, assinar, publicar, ping) ----
@@ -135,6 +152,7 @@ $('#parar').onclick=()=>alarme('stop');
 $('#soneca').onclick=()=>alarme('snooze');
 setInterval(()=>{if(pronto&&!document.hidden&&!vendo)alarme('list')},20000);   // para mostrar o botao de parar quando tocar
 
+async function cara(m:number){aviso('...');const r=await pedir('cara',String(m));aviso(r.erro?'Nao consegui: '+r.erro:'O Zé ficou '+HUMOR[m]+'!')}
 let conf:{c:string;em:number}|null=null;
 function pedido(d:string,c:string,v=''){                  // a bomba so mexe depois do SIM, em ate 1 minuto
   conf=null;$('#conf').hidden=true;
@@ -157,7 +175,7 @@ if(Voz){
   $('#falar').onclick=()=>{
     const r=new Voz();r.lang='pt-BR';aviso('ouvindo...');
     r.onresult=(e:any)=>{const t=e.results[0][0].transcript as string,p=entender(t);
-      if(p)p.d==='alarme'?alarme(p.c,p.p):pedido(p.d,p.c,p.v);else aviso('Ouvi "'+t+'". Diga, por exemplo: acende a luz.')};
+      if(p)p.d==='cara'?cara(+p.c):p.d==='alarme'?alarme(p.c,p.p):pedido(p.d,p.c,p.v);else aviso('Ouvi "'+t+'". Diga, por exemplo: acende a luz.')};
     r.onerror=()=>aviso('nao consegui ouvir');r.start();
   };
 }
