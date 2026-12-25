@@ -701,7 +701,11 @@ String aspFaz(WiFiClientSecure &cli, const String &id, const String &acao, JsonD
     }
     return String("");
   };
-  if (acao == "achar") return manda("{\"code\":\"seek\",\"value\":true}");
+  if (acao == "achar") {                          // o apito fica "ligado": sem desligar antes, ele ignora o pedido
+    e = manda("{\"code\":\"seek\",\"value\":false}");
+    delay(2000);
+    return e.length() ? e : manda("{\"code\":\"seek\",\"value\":true}");
+  }
   auto limpando = [&]() { return st.indexOf("clean") >= 0 || st == "smart" || st == "random" || st == "wall_follow" || st == "spiral"; };
   auto noLugar = [&]() { return st == "goto_charge" || st == "charging" || st == "charge_done"; };
   auto feito = [&]() { return acao == "ligar" ? limpando() : acao == "base" ? noLugar() : !limpando(); };
