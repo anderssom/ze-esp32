@@ -52,6 +52,10 @@
 #define TUYA_AR     ""
 #define TUYA_BOMBA  ""
 #endif
+#ifndef TUYA_ASP1          // aspiradores
+#define TUYA_ASP1 ""
+#define TUYA_ASP2 ""
+#endif
 #ifndef TASK_CHAVE              // tarefas no Task Master e no DevKanban (Neon); a chave so cria
 #define TASK_CHAVE ""
 #define TASK_NEON  ""
@@ -59,6 +63,10 @@
 #ifndef DEV_CHAVE
 #define DEV_CHAVE ""
 #define DEV_NEON  ""
+#endif
+#ifndef AGENDA_CHAVE
+#define AGENDA_CHAVE ""
+#define AGENDA_NEON  ""
 #endif
 #ifndef ZE_SENHA
 #define ZE_SENHA ""
@@ -675,9 +683,51 @@ int tuBombaLigada(WiFiClientSecure &cli, JsonDocument &r) {   // 1, 0 ou -1 se n
   for (JsonObject x : r["result"].as<JsonArray>()) if (x["code"] == "switch_1") return (x["value"] | false) ? 1 : 0;
   return -1;
 }
+// Aspirador: ligar, parar, base, achar ou estado. So diz que fez depois de ver o estado mudar.
+String aspFaz(WiFiClientSecure &cli, const String &id, const String &acao, JsonDocument &sai) {
+  const String u = "/v1.0/iot-03/devices/" + id;
+  JsonDocument r;
+  String e = tuPede(cli, u, "", r), st, modo;
+  if (e.length()) return e;
+  if (!(r["result"]["online"] | false)) return "ele esta sem internet ou sem bateria";
+  auto manda = [&](const String &c) { return tuPede(cli, u + "/commands", "{\"commands\":[" + c + "]}", r); };
+  auto le = [&]() {
+    String x = tuPede(cli, u + "/status", "", r);
+    if (x.length()) return x;
+    for (JsonObject o : r["result"].as<JsonArray>()) {
+      const String c = o["code"] | "";
+      if (c == "status") st = o["value"] | "";
+      else if (c == "electricity_left") sai["bateria"] = o["value"];
+      else if (c == "fault" && (o["value"] | 0)) sai["falha"] = o["value"];
+    }
+    return String("");
+  };
+  if (acao == "achar") return manda("{\"code\":\"seek\",\"value\":true}");
+  auto limpando = [&]() { return st.indexOf("clean") >= 0 || st == "smart" || st == "random" || st == "wall_follow" || st == "spiral"; };
+  auto noLugar = [&]() { return st == "goto_charge" || st == "charging" || st == "charge_done"; };
+  auto feito = [&]() { return acao == "ligar" ? limpando() : acao == "base" ? noLugar() : !limpando(); };
+  e = le();
+  if (e.length()) return e;
+  if (acao != "estado" && !feito()) {
+    if (acao == "ligar" && sai["falha"].is<int>()) return "ele avisa um problema (codigo " + sai["falha"].as<String>() + "). Olhe o aparelho";
+    e = manda(acao == "base" ? "{\"code\":\"mode\",\"value\":\"chargego\"}" : String("{\"code\":\"power_go\",\"value\":") + (acao == "ligar" ? "true}" : "false}"));
+    if (e.length()) return e;
+    for (int i = 0; i < 5; i++) {
+      delay(1200);
+      e = le();
+      if (e.length()) return e;
+      if (feito()) break;
+    }
+    if (!feito()) return "mandei o comando, mas ele nao confirmou. Olhe o aparelho";
+  }
+  sai["asp"] = limpando() ? String("limpando") : st == "goto_charge" ? String("voltando para a base") : st == "charging" ? String("carregando na base")
+             : st == "charge_done" ? String("na base, carregado") : st == "sleep" ? String("dormindo") : st == "standby" || st == "paused" ? String("parado") : "em " + st;
+  return "";
+}
 String tuFaz(const String &disp, const String &acao, const String &val, JsonDocument &sai) {
   WiFiClientSecure cli;
   cli.useBuiltinCACertBundle();                 // confere o certificado: aqui passa a chave da casa
+  if (disp.startsWith("asp")) return aspFaz(cli, disp == "asp1" ? TUYA_ASP1 : TUYA_ASP2, acao, sai);
   JsonDocument r;
   String e;
   if (disp == "ar") {
@@ -710,13 +760,14 @@ String tuFaz(const String &disp, const String &acao, const String &val, JsonDocu
   return "";
 }
 // ---------------- tarefas (Neon) ----------------
-// Cria uma tarefa no Task Master (task) ou no DevKanban (dev). quando = "" ou data em UTC. Devolve "" ou o erro.
+// Cria no Task Master (task), no DevKanban (dev) ou na Agenda (agenda). quando = "", so o dia (Agenda) ou data em UTC. Devolve "" ou o erro.
 String agendaFaz(const String &app, String titulo, const String &quando, JsonDocument &sai) {
-  static String token[2];
-  static time_t vence[2] = { 0, 0 };
-  const int n = app == "dev";
-  const char *chave = n ? DEV_CHAVE : TASK_CHAVE;
-  const String neon = n ? DEV_NEON : TASK_NEON;     // "ep-nome|c-2.regiao.aws.neon.tech"
+  static String token[3];
+  static time_t vence[3] = { 0, 0, 0 };
+  const int n = app == "dev" ? 1 : app == "agenda" ? 2 : 0;
+  const char *chaves[] = { TASK_CHAVE, DEV_CHAVE, AGENDA_CHAVE }, *neons[] = { TASK_NEON, DEV_NEON, AGENDA_NEON };
+  const char *chave = chaves[n];
+  const String neon = neons[n];     // "ep-nome|c-2.regiao.aws.neon.tech"
   const int b = neon.indexOf('|');
   titulo.trim();
   if (!*chave || b < 0) return "as tarefas nao estao configuradas no Ze";
@@ -761,8 +812,9 @@ String agendaFaz(const String &app, String titulo, const String &quando, JsonDoc
 }
 
 String tuInvalido(const String &d, const String &a, int g) {   // "" se o pedido existe
-  if (d == "task" || d == "dev") return a == "criar" ? "" : "nas tarefas eu so sei criar";
+  if (d == "task" || d == "dev" || d == "agenda") return a == "criar" ? "" : "nas tarefas eu so sei criar";
   if (!*TUYA_ID) return "o ar e a bomba nao estao configurados no Ze";
+  if (d == "asp1" || d == "asp2") return !*TUYA_ASP1 ? "os aspiradores nao estao configurados no Ze" : a == "ligar" || a == "parar" || a == "base" || a == "achar" || a == "estado" ? "" : "no aspirador eu so sei ligar, parar, mandar para a base, achar e ver o estado";
   bool simples = a == "ligar" || a == "desligar" || a == "estado";
   if (d == "ar") return simples || (a == "temp" && g >= 16 && g <= 30) ? "" : "no ar eu so sei ligar, desligar e por de 16 a 30 graus";
   return d == "bomba" && simples ? "" : "na bomba eu so sei ligar, desligar e ver o estado";
@@ -936,6 +988,7 @@ void askLLM(const String &q) {
     "Voce tambem executa acoes. SO quando pedirem uma, acrescente \"f\" (nome) e \"a\" (objeto), e responda "
     "curto que vai fazer: "
     "ar-condicionado: f air_conditioner, a {\"action\":\"ligar|desligar|temp|estado\",\"temperature\":16 a 30, so em temp}; "
+    "aspiradores robo (sao dois): f vacuum, a {\"which\":\"1|2|os dois\",\"action\":\"ligar|parar|base|achar|estado\"}; se nao disserem qual, pergunte; "
     "bomba da piscina: f pool_pump, a {\"action\":\"ligar|desligar|estado\"} (o sistema pede a confirmacao; mande f direto; se perguntarem se a bomba esta ligada, mande SEMPRE f com estado, porque isso nao vem nos DADOS); "
     "abrir no computador: f mac_open, a {\"target\":\"whatsapp|claude|vscode|agenda|gmail|drive|instagram|youtube\"}; "
     "pesquisar: f mac_search, a {\"site\":\"google|youtube\",\"query\":\"...\"}; "
@@ -943,7 +996,7 @@ void askLLM(const String &q) {
     "X tempo (0.5 = 30 segundos), senao \"time\":\"HH:MM\" com \"date\":\"AAAA-MM-DD\" so se disserem um dia e \"days\":\"todos|uteis|fim_de_semana|seg,qua\" so se for "
     "repetir; \"label\" com o motivo se disserem; \"song\" com uma das prontas se pedirem musica no alarme (sem usar s); para cancelar, \"id\" "
     "dos DADOS ou \"all\":true. Se perguntarem quais alarmes tem, mande SEMPRE f com listar, e nunca fale o id. Se faltar a hora, pergunte sem mandar f; "
-    "criar tarefa ou compromisso: f create_task, a {\"app\":\"taskmaster|devkanban\",\"title\":\"o que fazer\",\"when\":\"dia e hora com as palavras da pessoa, ou vazio\"}; "
+    "marcar compromisso (agenda) ou criar tarefa: f create_task, a {\"app\":\"agenda|taskmaster|devkanban\",\"title\":\"o que fazer\",\"when\":\"dia e hora com as palavras da pessoa, ou vazio\"}; "
     "luz ou ventilador da casa: f home_device, a {\"device\":\"luz|ventilador\",\"action\":\"ligar|desligar|estado\"}; \"a luz\" sem cor e SEMPRE a da casa; se perguntarem se esta ligado, mande SEMPRE f com estado; "
     "suas luzes coloridas, so quando disserem uma cor ou suas luzes: f set_light, a {\"color\":\"verde|amarelo|vermelho|todas|apagar|automatico\",\"blink\":true ou false}; "
     "seu braco: f move_arm, a {\"action\":\"wave|spin|dance\"}. "

@@ -92,11 +92,17 @@ const FUNCS=[
          description:'so se pedirem uma musica no alarme'},
    id:{type:'integer'},all:{type:'boolean',description:'true so para cancelar todos'}},
    required:['action']}},
+ {name:'vacuum',
+  description:'Os dois aspiradores robo da casa. ligar: comeca a limpar. parar. base: volta para o carregador. achar: apita. '+
+              'Se nao disserem qual ao ligar, parar, mandar para a base ou achar, pergunte: 1, 2 ou os dois.',
+  parameters:{type:'object',properties:{
+   which:{type:'string',enum:['1','2','os dois']},action:{type:'string',enum:['ligar','parar','base','achar','estado']}},
+   required:['which','action']}},
  {name:'create_task',
-  description:'Cria uma tarefa ou compromisso no app Task Master ou um cartao no DevKanban. Use quando pedirem para agendar, anotar ou '+
+  description:'Marca compromisso na Agenda, cria tarefa no Task Master ou cartao no DevKanban. Use quando pedirem para agendar, marcar, anotar ou '+
               'criar tarefa. NAO calcule datas: copie em when as palavras da pessoa. Chame uma vez so por pedido.',
   parameters:{type:'object',properties:{
-   app:{type:'string',enum:['taskmaster','devkanban'],description:'devkanban so se disserem DevKanban, kanban, cartao ou projeto; senao taskmaster'},
+   app:{type:'string',enum:['agenda','taskmaster','devkanban'],description:'agenda: consulta, reuniao, evento, compromisso com dia marcado (precisa de when). taskmaster: tarefa ou anotacao. devkanban so se disserem DevKanban, kanban, cartao ou projeto'},
    title:{type:'string',description:'o que fazer, curto, sem o dia e a hora'},
    when:{type:'string',description:'dia e hora como a pessoa disse: "sexta as 10h", "amanha as 3 da tarde", "dia 5". Vazio se nao disse'}},
    required:['app','title']}},
@@ -225,8 +231,9 @@ async function runFn(name:string,a:Args):Promise<Resposta>{
    const titulo=String(a.title||'').trim().slice(0,200),w=String(a.when||'').trim(),q=lerQuando(w);
    if(titulo.length<2)return {erro:'faltou o nome da tarefa. Pergunte'};
    if(!q||w&&!q.quando)return {erro:'nao entendi o dia ou a hora. Pergunte de novo e nao crie ainda'};
-   return await criarTarefa({app:/kanban/i.test(String(a.app))?'dev':'task',titulo,quando:q.quando,semHora:q.semHora});
+   return await criarTarefa({app:/kanban/i.test(String(a.app))?'dev':/agenda/i.test(String(a.app))?'agenda':'task',titulo,quando:q.quando,semHora:q.semHora});
  }
+ if(name==='vacuum'){const w=String(a.which||'');return await mexerAsp(w==='os dois'?['asp1','asp2']:w==='1'||w==='2'?['asp'+w]:[],String(a.action))}
  if(name==='pool_pump')return await mexerBomba(a.action);
  if(name==='home_device'){const r=await mexerCasa(a.device,a.action);verCasa();return r}
  if(name==='play_song')return await tocarMusica(a.song,a.song==='propria'?(a.notes||'?'):'',a.bpm);

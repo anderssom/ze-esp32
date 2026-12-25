@@ -30,13 +30,17 @@
 // #define TUYA_HUB    "id do controle universal"
 // #define TUYA_AR     "id do ar"
 // #define TUYA_BOMBA  "id do interruptor da bomba"
+// #define TUYA_ASP1   "id do aspirador 1"
+// #define TUYA_ASP2   "id do aspirador 2"
 // #define ZE_SENHA    "123456"
 
-// Opcional: criar tarefas no Task Master e no DevKanban (Neon). A chave e a registrada com banco/ze.sql de cada app.
+// Opcional: criar no Task Master, no DevKanban e na Agenda (Neon). A chave e a registrada com banco/ze.sql de cada app.
 // #define TASK_CHAVE "64 caracteres hexadecimais ao acaso"   // openssl rand -hex 32
 // #define TASK_NEON  "ep-nome-do-projeto|c-2.sa-east-1.aws.neon.tech"
 // #define DEV_CHAVE  "outra chave"
 // #define DEV_NEON   "ep-nome-do-projeto|c-2.sa-east-1.aws.neon.tech"
+// #define AGENDA_CHAVE "outra chave"
+// #define AGENDA_NEON  "ep-nome-do-projeto|c-18.us-east-1.aws.neon.tech"
 
 // Opcional: uso fora de casa, por um EMQX Serverless (plano gratuito) e a pagina de docs/ no GitHub Pages.
 // #define REMOTO_HOST   "xxxx.ala.us-east-1.emqxsl.com"

@@ -18,13 +18,19 @@
   <section><h2>&#10052;&#65039; ar <small id=ear>...</small></h2>
     <button data-d=ar data-c=ligar>ligar</button><button data-d=ar data-c=desligar>desligar</button>
     <select id=temp aria-label="temperatura do ar"><option value="">temp.</select></section>
+  <section><h2>&#129529; aspirador 1 <small id=easp1>...</small></h2>
+    <button data-d=asp1 data-c=ligar>limpar</button><button data-d=asp1 data-c=parar>parar</button>
+    <button data-d=asp1 data-c=base>base</button></section>
+  <section><h2>&#129529; aspirador 2 <small id=easp2>...</small></h2>
+    <button data-d=asp2 data-c=ligar>limpar</button><button data-d=asp2 data-c=parar>parar</button>
+    <button data-d=asp2 data-c=base>base</button></section>
   <section><h2>&#127946; bomba <small id=ebomba>...</small></h2>
     <button data-d=bomba data-c=ligar>ligar</button><button data-d=bomba data-c=desligar>desligar</button>
     <button id=ver>atualizar</button></section>
-  <section class=alarmes><h2>&#128221; nova tarefa</h2>
+  <section class=alarmes><h2>&#128221; agendar ou anotar</h2>
     <input id=titulo class=tres maxlength=200 placeholder="o que fazer" aria-label="nome da tarefa">
     <input id=quando class=tres type=datetime-local aria-label="dia e hora da tarefa (opcional)">
-    <select id=qualapp class=dois aria-label="em qual app"><option value=task>Task Master<option value=dev>DevKanban</select>
+    <select id=qualapp class=dois aria-label="em qual app"><option value=agenda>Agenda<option value=task>Task Master<option value=dev>DevKanban</select>
     <button id=criar>criar</button></section>
   <section class=alarmes><h2>&#9200; alarmes</h2>
     <div id=toca hidden><button id=parar>PARAR ALARME</button><button id=soneca>mais 10 minutos</button></div>

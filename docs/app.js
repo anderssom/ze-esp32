@@ -1,5 +1,5 @@
 "use strict";
-const APP_NOME = { task: 'Task Master', dev: 'DevKanban' };
+const APP_NOME = { task: 'Task Master', dev: 'DevKanban', agenda: 'Agenda' };
 const liso = (t) => [...t.normalize('NFC')].map(c => c.length > 1 ? ' ' : c.normalize('NFD')[0].toLowerCase()[0]).join('');
 const SEMANA = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
 const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -15,7 +15,7 @@ function lerQuando(texto, agora = new Date()) {
     };
     const antes = '(?:\\b(?:para|pra|pro|no|na|em|de|nesta|nesse|neste|essa|esse|proxim[oa]) )*(?:\\b(?:o|a|proxim[oa]) )?';
     let h = -1, min = 0;
-    let m = tira(/(?:\b(?:para|pra) )?\b(?:as|a partir das|ate as) (\d{1,2})(?:(?::| ?h ?| e )(\d{2}))?(?: ?(?:horas?|hrs?|h))?(?: e (meia))?(?: d[ae] (manha|tarde|noite))?(?![\d:\/])/)
+    let m = tira(/(?:\b(?:para|pra) )?\b(?:as|a partir das|ate as) (\d{1,2})(?:(?::| ?h ?| e )(\d{2}))?(?: ?(?:horas?|hrs?|h))?(?: e (meia))?(?: d[ae] (manha|tarde|noite))?(?!\d|[:\/]\d| ?h\b)/)
         || tira(/\b(\d{1,2})(?::(\d{2})| ?h ?(\d{2})?\b)()(?: d[ae] (manha|tarde|noite))?/);
     if (m) {
         const tres = m.length === 6;
@@ -86,7 +86,9 @@ function tarefaPedida(t, agora = new Date()) {
         return null;
     const item = corta(/^(?:uma? )?(?:nova? )?(?:tarefa|atividade|cartao|projeto)\b/);
     const app = corta(/(?:\b(?:no|na|em|para o|pro|do) )?\b(?:(?:app )?(?:t[ae][sc][ck]?o? ?m[ae]ster)|(?:de[vf]e? ?)?(?:k|c)am?n?ban)\b/);
-    if (!item && !app && !/^(?:agend|anot)/.test(v[1]))
+    const naAgenda = !app && corta(/\b(?:na|em|pra|para a|a) (?:minha )?agenda\b/);
+    const comp = corta(/^(?:um |o )?(?:compromisso|evento)\b/) || /\b(?:consulta|reuniao|exame|dentista|medic[oa])\b/.test(f);
+    if (!item && !app && !naAgenda && !/^(?:agend|anot)/.test(v[1]) && !(comp && /^(?:marc|marq)/.test(v[1])))
         return null;
     if (!app && /^(?:um |o )?(?:alarme|despertador|timer|cronometro)\b/.test(f))
         return null;
@@ -96,12 +98,57 @@ function tarefaPedida(t, agora = new Date()) {
         return 'nao entendi o dia ou a hora. Diga, por exemplo: sexta as 10 horas';
     if (q.resto.length < 2)
         return 'faltou dizer o nome da tarefa';
-    return { app: app && /ban\b/.test(app[0].toLowerCase()) || !app && /cartao|projeto/.test(item?.[0] || '') ? 'dev' : 'task',
+    const agenda = naAgenda || !app && !item && !/^anot/.test(v[1]);
+    const p = { app: agenda ? 'agenda' : app && /ban\b/.test(app[0].toLowerCase()) || !app && /cartao|projeto/.test(item?.[0] || '') ? 'dev' : 'task',
         titulo: (q.resto[0].toUpperCase() + q.resto.slice(1)).slice(0, 200), quando: q.quando, semHora: q.semHora };
+    return faltaNaAgenda(p, agora) || p;
+}
+function faltaNaAgenda(p, agora = new Date()) {
+    if (p.app !== 'agenda')
+        return '';
+    if (!p.quando)
+        return 'faltou o dia do compromisso. Diga, por exemplo: sexta as 10 horas';
+    const fim = new Date(p.quando);
+    if (p.semHora)
+        fim.setHours(23, 59);
+    return fim < agora ? 'esse dia ou hora ja passou' : '';
+}
+function quandoTexto(p) {
+    const d = p.quando;
+    if (!d)
+        return '';
+    return p.app === 'agenda' && p.semHora ? [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-') : d.toISOString();
 }
 function falaTarefa(p, onde) {
+    if (p.app === 'agenda')
+        return 'Marquei na Agenda: ' + p.titulo + ', ' + p.quando.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) +
+            (p.semHora ? ', o dia todo' : ' as ' + p.quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) + '.';
     return 'Criei no ' + APP_NOME[p.app] + (onde ? ', em ' + onde : '') + ': ' + p.titulo + (p.quando ? ', ' + p.quando.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) +
         ' as ' + p.quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (p.semHora ? ' (voce nao disse a hora)' : '') : '') + '.';
+}
+function aspPedido(t) {
+    const f = t.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim()
+        .replace(/^(?:ze )?(?:por favor )?(?:pode )?/, '').replace(/(?: agora| por favor)+$/, '');
+    const m = /^(.*?)\b(?:o |os |do |dos )?(?:(dois|2) )?(?:robos? )?aspirador(es)?(?: robos?)?(?: (?:numero )?(1|2|um|dois))?\b(.*)$/.exec(f);
+    if (!m)
+        return null;
+    const antes = m[1].trim(), depois = m[5].trim(), base = /^(?:voltar |ir )?(?:para |pra |pro |na |no |a )(?:a |o )?(?:base|carregador|carregar)$/.test(depois);
+    const c = base && /^(?:mand|coloc|bot|lev|volt|poe|recolh)\w*$/.test(antes) ? 'base'
+        : /^(?:recolh)(?:a|e|er)$/.test(antes) && !depois ? 'base'
+            : /^mand(?:a|e|ar)$/.test(antes) && /^(?:limpar|aspirar)(?: a casa)?$/.test(depois) ? 'ligar'
+                : depois && !/^(?:esta|estao)$/.test(depois) ? null
+                    : /^(?:lig|inici|comec|acion)(?:a|ar|ue)$|^(?:inicie|comece|acione)$/.test(antes) && !depois ? 'ligar'
+                        : /^(?:para|pare|parar|pausa|pause|pausar|deslig(?:a|ue|ar))$/.test(antes) && !depois ? 'parar'
+                            : /^(?:cade|ach(?:a|e|ar)|encontr(?:a|e|ar)|apit(?:a|e|ar)|onde esta|onde estao)$/.test(antes) ? 'achar'
+                                : /^como (?:esta|estao)$/.test(antes) || antes === 'como' ? 'estado' : null;
+    if (!c)
+        return null;
+    const n = m[4];
+    return { c, quais: m[3] || m[2] ? ['asp1', 'asp2'] : n ? [n === '1' || n === 'um' ? 'asp1' : 'asp2'] : c === 'estado' ? ['asp1', 'asp2'] : [] };
+}
+const QUAL_ASP = 'qual deles? Diga aspirador 1, aspirador 2 ou os dois aspiradores';
+function falaAsp(d, c, r) {
+    return 'Aspirador ' + d.slice(3) + ': ' + (c === 'achar' ? 'mandei apitar' : r.asp + (r.bateria === undefined ? '' : ', bateria em ' + r.bateria + '%')) + '.';
 }
 const $ = (s) => document.querySelector(s);
 const aviso = (t) => { $('#aviso').textContent = t; };
@@ -256,7 +303,8 @@ const FALA = {
     luz: r => 'A luz esta ' + (r.ligado ? 'acesa' : 'apagada') + '.',
     ventilador: r => 'O ventilador esta ' + (r.ligado ? 'ligado' : 'desligado') + '.',
     ar: (r, v) => 'Pronto, mandei o ar ' + (v ? 'para ' + v + ' graus' : r.pedido) + '.',
-    bomba: r => 'A bomba esta ' + r.bomba + '.'
+    bomba: r => 'A bomba esta ' + r.bomba + '.',
+    asp1: r => falaAsp('asp1', r.pedido, r), asp2: r => falaAsp('asp2', r.pedido, r)
 };
 function pintar(d, r) {
     if (d === 'luz' || d === 'ventilador') {
@@ -265,6 +313,8 @@ function pintar(d, r) {
         b.setAttribute('aria-pressed', String(!!r.ligado));
         b.querySelector('small').textContent = r.erro ? 'sem resposta' : d === 'luz' ? (r.ligado ? 'acesa' : 'apagada') : r.ligado ? 'ligado' : 'desligado';
     }
+    if (d.startsWith('asp') && (r.erro || r.asp))
+        $('#e' + d).textContent = r.erro ? 'sem resposta' : r.asp + (r.bateria === undefined ? '' : ', ' + r.bateria + '%');
     if (d === 'bomba')
         $('#ebomba').textContent = r.erro ? 'sem resposta' : r.bomba || '';
     if (d === 'ar')
@@ -276,7 +326,7 @@ async function atualizar() {
         return;
     vendo = true;
     await alarme('list');
-    for (const d of ['luz', 'ventilador', 'bomba', 'ar'])
+    for (const d of ['luz', 'ventilador', 'bomba', 'ar', 'asp1', 'asp2'])
         pintar(d, await pedir(d, 'estado'));
     vendo = false;
 }
@@ -332,9 +382,26 @@ $('#parar').onclick = () => alarme('stop');
 $('#soneca').onclick = () => alarme('snooze');
 setInterval(() => { if (pronto && !document.hidden && !vendo)
     alarme('list'); }, 20000);
+async function aspirar(q) {
+    if (!q.quais.length) {
+        aviso(QUAL_ASP[0].toUpperCase() + QUAL_ASP.slice(1) + '.');
+        return;
+    }
+    const ditos = [];
+    for (const d of q.quais) {
+        await fazer(d, q.c);
+        ditos.push($('#aviso').textContent);
+    }
+    aviso(ditos.join(' '));
+}
 async function tarefa(p) {
+    const falta = faltaNaAgenda(p);
+    if (falta) {
+        aviso('Nao consegui: ' + falta);
+        return false;
+    }
     aviso('...');
-    const r = await pedir(p.app, 'criar', '', { t: p.titulo, q: p.quando ? p.quando.toISOString() : '' });
+    const r = await pedir(p.app, 'criar', '', { t: p.titulo, q: quandoTexto(p) });
     aviso(r.erro ? 'Nao consegui: ' + r.erro : falaTarefa(p, r.onde));
     return !r.erro;
 }
@@ -390,8 +457,10 @@ if (Voz) {
         r.lang = 'pt-BR';
         aviso('ouvindo...');
         r.onresult = (e) => {
-            const t = e.results[0][0].transcript, k = tarefaPedida(t), p = k ? null : entender(t);
-            if (k)
+            const t = e.results[0][0].transcript, q = aspPedido(t), k = q ? null : tarefaPedida(t), p = k || q ? null : entender(t);
+            if (q)
+                aspirar(q);
+            else if (k)
                 typeof k === 'string' ? aviso('Nao consegui: ' + k) : tarefa(k);
             else if (p)
                 p.d === 'cara' ? cara(+p.c) : p.d === 'alarme' ? alarme(p.c, p.p) : pedido(p.d, p.c, p.v);

@@ -105,12 +105,14 @@ const FALA:Record<string,(r:R,v:string)=>string>={
   luz:r=>'A luz esta '+(r.ligado?'acesa':'apagada')+'.',
   ventilador:r=>'O ventilador esta '+(r.ligado?'ligado':'desligado')+'.',
   ar:(r,v)=>'Pronto, mandei o ar '+(v?'para '+v+' graus':r.pedido)+'.',
-  bomba:r=>'A bomba esta '+r.bomba+'.'};
+  bomba:r=>'A bomba esta '+r.bomba+'.',
+  asp1:r=>falaAsp('asp1',r.pedido,r),asp2:r=>falaAsp('asp2',r.pedido,r)};
 function pintar(d:string,r:R){
   if(d==='luz'||d==='ventilador'){
     const b=$('[data-liga='+d+']');b.classList.toggle('ligado',!!r.ligado);b.setAttribute('aria-pressed',String(!!r.ligado));
     b.querySelector('small')!.textContent=r.erro?'sem resposta':d==='luz'?(r.ligado?'acesa':'apagada'):r.ligado?'ligado':'desligado';
   }
+  if(d.startsWith('asp')&&(r.erro||r.asp))$('#e'+d).textContent=r.erro?'sem resposta':r.asp+(r.bateria===undefined?'':', '+r.bateria+'%');
   if(d==='bomba')$('#ebomba').textContent=r.erro?'sem resposta':r.bomba||'';
   if(d==='ar')$('#ear').textContent=r.erro?'sem resposta':r.ligado?'ligado, '+r.temp+'\u00b0':'desligado';
 }
@@ -118,7 +120,7 @@ let vendo=false;
 async function atualizar(){
   if(vendo)return;vendo=true;
   await alarme('list');
-  for(const d of ['luz','ventilador','bomba','ar'])pintar(d,await pedir(d,'estado'));   // um de cada vez: o Zé faz em fila
+  for(const d of ['luz','ventilador','bomba','ar','asp1','asp2'])pintar(d,await pedir(d,'estado'));   // um de cada vez: o Zé faz em fila
   vendo=false;
 }
 async function fazer(d:string,c:string,v=''){
@@ -152,9 +154,16 @@ $('#parar').onclick=()=>alarme('stop');
 $('#soneca').onclick=()=>alarme('snooze');
 setInterval(()=>{if(pronto&&!document.hidden&&!vendo)alarme('list')},20000);   // para mostrar o botao de parar quando tocar
 
+async function aspirar(q:{quais:string[];c:string}){
+  if(!q.quais.length){aviso(QUAL_ASP[0].toUpperCase()+QUAL_ASP.slice(1)+'.');return}
+  const ditos:string[]=[];
+  for(const d of q.quais){await fazer(d,q.c);ditos.push($('#aviso').textContent!)}
+  aviso(ditos.join(' '));
+}
 async function tarefa(p:Pedido){
+  const falta=faltaNaAgenda(p);if(falta){aviso('Nao consegui: '+falta);return false}
   aviso('...');
-  const r=await pedir(p.app,'criar','',{t:p.titulo,q:p.quando?p.quando.toISOString():''});
+  const r=await pedir(p.app,'criar','',{t:p.titulo,q:quandoTexto(p)});
   aviso(r.erro?'Nao consegui: '+r.erro:falaTarefa(p,r.onde));
   return !r.erro;
 }
@@ -162,7 +171,7 @@ $('#criar').onclick=async()=>{
   const t=$<HTMLInputElement>('#titulo'),q=$<HTMLInputElement>('#quando'),b=$('#criar'),titulo=t.value.trim();
   if(!titulo){aviso('Escreva o que fazer.');t.focus();return}
   b.disabled=true;                                        // um toque a mais criaria duas
-  if(await tarefa({app:$<HTMLSelectElement>('#qualapp').value as 'task'|'dev',titulo,quando:q.value?new Date(q.value):null,semHora:false})){t.value='';q.value=''}
+  if(await tarefa({app:$<HTMLSelectElement>('#qualapp').value as Pedido['app'],titulo,quando:q.value?new Date(q.value):null,semHora:false})){t.value='';q.value=''}
   b.disabled=false;
 };
 async function cara(m:number){aviso('...');const r=await pedir('cara',String(m));aviso(r.erro?'Nao consegui: '+r.erro:'O Zé ficou '+HUMOR[m]+'!')}
@@ -187,8 +196,8 @@ if(Voz){
   $('#falar').hidden=false;
   $('#falar').onclick=()=>{
     const r=new Voz();r.lang='pt-BR';aviso('ouvindo...');
-    r.onresult=(e:any)=>{const t=e.results[0][0].transcript as string,k=tarefaPedida(t),p=k?null:entender(t);
-      if(k)typeof k==='string'?aviso('Nao consegui: '+k):tarefa(k);else if(p)p.d==='cara'?cara(+p.c):p.d==='alarme'?alarme(p.c,p.p):pedido(p.d,p.c,p.v);else aviso('Ouvi "'+t+'". Diga, por exemplo: acende a luz.')};
+    r.onresult=(e:any)=>{const t=e.results[0][0].transcript as string,q=aspPedido(t),k=q?null:tarefaPedida(t),p=k||q?null:entender(t);
+      if(q)aspirar(q);else if(k)typeof k==='string'?aviso('Nao consegui: '+k):tarefa(k);else if(p)p.d==='cara'?cara(+p.c):p.d==='alarme'?alarme(p.c,p.p):pedido(p.d,p.c,p.v);else aviso('Ouvi "'+t+'". Diga, por exemplo: acende a luz.')};
     r.onerror=()=>aviso('nao consegui ouvir');r.start();
   };
 }

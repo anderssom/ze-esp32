@@ -67,8 +67,15 @@ async function nuvem(d:string,c:string,v='',mais?:Record<string,string>):Promise
   return {erro:'demorou demais. Confira o aparelho antes de tentar de novo'};
 }
 async function criarTarefa(p:Pedido):Promise<Resposta>{
-  const r=await nuvem(p.app,'criar','',{t:p.titulo,q:p.quando?p.quando.toISOString():''});
+  const falta=faltaNaAgenda(p);if(falta)return {erro:falta};
+  const r=await nuvem(p.app,'criar','',{t:p.titulo,q:quandoTexto(p)});
   return r.erro?r:{ok:true,fala:falaTarefa(p,r.onde)};
+}
+async function mexerAsp(quais:string[],c:string):Promise<Resposta>{      // um de cada vez: o Ze faz um pedido por vez
+  if(!quais.length)return {erro:QUAL_ASP};
+  const ditos:string[]=[];let bom=false;
+  for(const d of quais){const r=await nuvem(d,c);if(r===SEM_SENHA)return r;bom=bom||!r.erro;ditos.push(r.erro?'Aspirador '+d.slice(3)+': nao consegui, '+r.erro+'.':falaAsp(d,c,r))}
+  return bom?{ok:true,fala:ditos.join(' ')}:{erro:ditos.join(' ')};
 }
 async function mexerAr(acao?:string,graus?:unknown):Promise<Resposta>{
   const r=await nuvem('ar',acao||'',String(graus??''));
