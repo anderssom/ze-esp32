@@ -73,7 +73,7 @@ async function ask(t:string){
   }
   const pa=!agentOn&&aspPedido(t);
   if(pa){
-    ans.textContent='...';const r=await mexerAsp(pa.quais,pa.c);
+    ans.textContent='...';const r=await mexerAsp(pa);
     ans.textContent=r.erro?'Nao consegui: '+r.erro:r.fala||'';fala(ans.textContent);return;
   }
   const pt=!agentOn&&tarefaPedida(t);          // tarefa: na hora, sem esperar o Gemini
@@ -130,7 +130,7 @@ for(let g=16;g<=30;g++)artemp.add(new Option(g+'\u00b0',String(g)));
 artemp.onchange=async()=>{const g=artemp.value;artemp.value='';
   if(g)await peloBotao('air_conditioner',{action:'temp',temperature:+g},'')};
 document.querySelectorAll<HTMLElement>('[data-asp]').forEach(b=>b.onclick=async()=>{
-  ans.textContent='...';const r=await mexerAsp([b.dataset.asp!],b.dataset.c!);ans.textContent=r.erro?'Nao consegui: '+r.erro:r.fala||''});
+  ans.textContent='...';const r=await mexerAsp(b.dataset.asp!);ans.textContent=r.erro?'Nao consegui: '+r.erro:r.fala||''});
 el('bver').onclick=()=>peloBotao('pool_pump',{action:'estado'},'');
 const bconf=el<HTMLElement>('bconf');
 setInterval(()=>{bconf.hidden=agentOn||!bomba||Date.now()-bomba.em>60000},200);   // SIM/NAO so enquanto ele espera a resposta

@@ -129,27 +129,25 @@ function falaTarefa(p, onde) {
 function aspPedido(t) {
     const f = t.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim()
         .replace(/^(?:ze )?(?:por favor )?(?:pode )?/, '').replace(/(?: agora| por favor)+$/, '');
-    const m = /^(.*?)\b(?:o |os |do |dos )?(?:(dois|2) )?(?:robos? )?aspirador(es)?(?: robos?)?(?: (?:numero )?(1|2|um|dois))?\b(.*)$/.exec(f);
+    const m = /^(.*?)\b(?:o |do )?(?:robo )?aspirador(?: robo)?\b(.*)$/.exec(f);
     if (!m)
         return null;
-    const antes = m[1].trim(), depois = m[5].trim(), base = /^(?:voltar |ir )?(?:para |pra |pro |na |no |a )(?:a |o )?(?:base|carregador|carregar)$/.test(depois);
-    const c = base && /^(?:mand|coloc|bot|lev|volt|poe|recolh)\w*$/.test(antes) ? 'base'
-        : /^(?:recolh)(?:a|e|er)$/.test(antes) && !depois ? 'base'
-            : /^mand(?:a|e|ar)$/.test(antes) && /^(?:limpar|aspirar)(?: a casa)?$/.test(depois) ? 'ligar'
-                : depois && !/^(?:esta|estao)$/.test(depois) ? null
-                    : /^(?:lig|inici|comec|acion)(?:a|ar|ue)$|^(?:inicie|comece|acione)$/.test(antes) && !depois ? 'ligar'
-                        : /^(?:para|pare|parar|pausa|pause|pausar|deslig(?:a|ue|ar))$/.test(antes) && !depois ? 'parar'
-                            : /^(?:cade|ach(?:a|e|ar)|encontr(?:a|e|ar)|apit(?:a|e|ar)|onde esta|onde estao)$/.test(antes) ? 'achar'
-                                : /^como (?:esta|estao)$/.test(antes) || antes === 'como' ? 'estado' : null;
-    if (!c)
+    const antes = m[1].trim(), depois = m[2].trim();
+    if (/^(?:voltar |ir )?(?:para |pra |pro |na |no |a )(?:a |o )?(?:base|carregador|carregar)$/.test(depois))
+        return /^(?:mand|coloc|bot|lev|volt|poe|recolh)\w*$/.test(antes) ? 'base' : null;
+    if (/^mand(?:a|e|ar)$/.test(antes))
+        return /^(?:limpar|aspirar)(?: a casa)?$/.test(depois) ? 'ligar' : null;
+    if (/^como$/.test(antes) && /^esta$/.test(depois))
+        return 'estado';
+    if (depois && !(depois === 'esta' && antes === 'onde'))
         return null;
-    const n = m[4];
-    return { c, quais: m[3] || m[2] ? ['asp1', 'asp2'] : n ? [n === '1' || n === 'um' ? 'asp1' : 'asp2'] : c === 'estado' ? ['asp1', 'asp2'] : [] };
+    return /^recolh(?:a|e|er)$/.test(antes) ? 'base'
+        : /^(?:lig|inici|comec|acion)(?:a|ar|ue)$|^(?:inicie|comece|acione)$/.test(antes) ? 'ligar'
+            : /^(?:para|pare|parar|pausa|pause|pausar|deslig(?:a|ue|ar))$/.test(antes) ? 'parar'
+                : /^(?:cade|ach(?:a|e|ar)|encontr(?:a|e|ar)|apit(?:a|e|ar)|onde(?: esta)?)$/.test(antes) ? 'achar'
+                    : antes === 'como esta' ? 'estado' : null;
 }
-const QUAL_ASP = 'qual deles? Diga aspirador 1, aspirador 2 ou os dois aspiradores';
-function falaAsp(d, c, r) {
-    return 'Aspirador ' + d.slice(3) + ': ' + (c === 'achar' ? 'mandei apitar' : r.asp + (r.bateria === undefined ? '' : ', bateria em ' + r.bateria + '%')) + '.';
-}
+const falaAsp = (c, r) => c === 'achar' ? 'Mandei o aspirador apitar.' : 'O aspirador esta ' + r.asp + (r.bateria === undefined ? '' : ', com ' + r.bateria + '% de bateria') + '.';
 const $ = (s) => document.querySelector(s);
 const aviso = (t) => { $('#aviso').textContent = t; };
 const txt = new TextEncoder(), ler = new TextDecoder();
@@ -304,7 +302,7 @@ const FALA = {
     ventilador: r => 'O ventilador esta ' + (r.ligado ? 'ligado' : 'desligado') + '.',
     ar: (r, v) => 'Pronto, mandei o ar ' + (v ? 'para ' + v + ' graus' : r.pedido) + '.',
     bomba: r => 'A bomba esta ' + r.bomba + '.',
-    asp1: r => falaAsp('asp1', r.pedido, r), asp2: r => falaAsp('asp2', r.pedido, r)
+    aspirador: r => falaAsp(r.pedido, r)
 };
 function pintar(d, r) {
     if (d === 'luz' || d === 'ventilador') {
@@ -313,7 +311,7 @@ function pintar(d, r) {
         b.setAttribute('aria-pressed', String(!!r.ligado));
         b.querySelector('small').textContent = r.erro ? 'sem resposta' : d === 'luz' ? (r.ligado ? 'acesa' : 'apagada') : r.ligado ? 'ligado' : 'desligado';
     }
-    if (d.startsWith('asp') && (r.erro || r.asp))
+    if (d === 'aspirador' && (r.erro || r.asp))
         $('#e' + d).textContent = r.erro ? 'sem resposta' : r.asp + (r.bateria === undefined ? '' : ', ' + r.bateria + '%');
     if (d === 'bomba')
         $('#ebomba').textContent = r.erro ? 'sem resposta' : r.bomba || '';
@@ -326,7 +324,7 @@ async function atualizar() {
         return;
     vendo = true;
     await alarme('list');
-    for (const d of ['luz', 'ventilador', 'bomba', 'ar', 'asp1', 'asp2'])
+    for (const d of ['luz', 'ventilador', 'bomba', 'ar', 'aspirador'])
         pintar(d, await pedir(d, 'estado'));
     vendo = false;
 }
@@ -382,18 +380,6 @@ $('#parar').onclick = () => alarme('stop');
 $('#soneca').onclick = () => alarme('snooze');
 setInterval(() => { if (pronto && !document.hidden && !vendo)
     alarme('list'); }, 20000);
-async function aspirar(q) {
-    if (!q.quais.length) {
-        aviso(QUAL_ASP[0].toUpperCase() + QUAL_ASP.slice(1) + '.');
-        return;
-    }
-    const ditos = [];
-    for (const d of q.quais) {
-        await fazer(d, q.c);
-        ditos.push($('#aviso').textContent);
-    }
-    aviso(ditos.join(' '));
-}
 async function tarefa(p) {
     const falta = faltaNaAgenda(p);
     if (falta) {
@@ -459,7 +445,7 @@ if (Voz) {
         r.onresult = (e) => {
             const t = e.results[0][0].transcript, q = aspPedido(t), k = q ? null : tarefaPedida(t), p = k || q ? null : entender(t);
             if (q)
-                aspirar(q);
+                fazer('aspirador', q);
             else if (k)
                 typeof k === 'string' ? aviso('Nao consegui: ' + k) : tarefa(k);
             else if (p)

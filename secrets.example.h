@@ -30,8 +30,7 @@
 // #define TUYA_HUB    "id do controle universal"
 // #define TUYA_AR     "id do ar"
 // #define TUYA_BOMBA  "id do interruptor da bomba"
-// #define TUYA_ASP1   "id do aspirador 1"
-// #define TUYA_ASP2   "id do aspirador 2"
+// #define TUYA_ASP    "id do aspirador"
 // #define ZE_SENHA    "123456"
 
 // Opcional: criar no Task Master, no DevKanban e na Agenda (Neon). A chave e a registrada com banco/ze.sql de cada app.

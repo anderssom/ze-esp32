@@ -93,11 +93,9 @@ const FUNCS=[
    id:{type:'integer'},all:{type:'boolean',description:'true so para cancelar todos'}},
    required:['action']}},
  {name:'vacuum',
-  description:'Os dois aspiradores robo da casa. ligar: comeca a limpar. parar. base: volta para o carregador. achar: apita. '+
-              'Se nao disserem qual ao ligar, parar, mandar para a base ou achar, pergunte: 1, 2 ou os dois.',
-  parameters:{type:'object',properties:{
-   which:{type:'string',enum:['1','2','os dois']},action:{type:'string',enum:['ligar','parar','base','achar','estado']}},
-   required:['which','action']}},
+  description:'O aspirador robo da casa. ligar: comeca a limpar. parar. base: volta para o carregador. achar: apita.',
+  parameters:{type:'object',properties:{action:{type:'string',enum:['ligar','parar','base','achar','estado']}},
+   required:['action']}},
  {name:'create_task',
   description:'Marca compromisso na Agenda, cria tarefa no Task Master ou cartao no DevKanban. Use quando pedirem para agendar, marcar, anotar ou '+
               'criar tarefa. NAO calcule datas: copie em when as palavras da pessoa. Chame uma vez so por pedido.',
@@ -233,7 +231,7 @@ async function runFn(name:string,a:Args):Promise<Resposta>{
    if(!q||w&&!q.quando)return {erro:'nao entendi o dia ou a hora. Pergunte de novo e nao crie ainda'};
    return await criarTarefa({app:/kanban/i.test(String(a.app))?'dev':/agenda/i.test(String(a.app))?'agenda':'task',titulo,quando:q.quando,semHora:q.semHora});
  }
- if(name==='vacuum'){const w=String(a.which||'');return await mexerAsp(w==='os dois'?['asp1','asp2']:w==='1'||w==='2'?['asp'+w]:[],String(a.action))}
+ if(name==='vacuum')return await mexerAsp(String(a.action));
  if(name==='pool_pump')return await mexerBomba(a.action);
  if(name==='home_device'){const r=await mexerCasa(a.device,a.action);verCasa();return r}
  if(name==='play_song')return await tocarMusica(a.song,a.song==='propria'?(a.notes||'?'):'',a.bpm);

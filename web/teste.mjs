@@ -64,10 +64,8 @@ for(const t of ['liga a luz','coloca o ar em 23 graus','marca um alarme para as 
 for(const t of ['agenda dentista dia 32','agenda dentista','agenda dentista hoje às 8h','coloca na agenda pagar contas','agenda dentista às 27 horas','agenda no task master','cria uma tarefa amanhã às 10h','agenda prova 30/02'])as.equal(typeof ag.t(t,AG),'string',t);
 as.equal(dt(ag.q('',AG).quando),null);console.log('tarefas ok');
 
-const asp=new Function(cs.slice(cs.indexOf('function aspPedido'),cs.indexOf('const QUAL_ASP'))+';return aspPedido')();
-for(const [t,q,c] of [['Liga o aspirador 1','asp1','ligar'],['ligue o aspirador dois, por favor','asp2','ligar'],['Zé, liga os aspiradores','asp1 asp2','ligar'],['liga os dois aspiradores','asp1 asp2','ligar'],['liga o aspirador','','ligar'],
- ['para o aspirador 2','asp2','parar'],['desliga os aspiradores','asp1 asp2','parar'],['manda o aspirador 1 para a base','asp1','base'],['manda os aspiradores voltar pra base','asp1 asp2','base'],['recolhe o aspirador 2','asp2','base'],
- ['cadê o aspirador 2?','asp2','achar'],['onde está o aspirador 1','asp1','achar'],['como está o aspirador?','asp1 asp2','estado'],['manda o aspirador 1 limpar a casa','asp1','ligar'],['liga o robô aspirador 1','asp1','ligar']])
- {const r=asp(t);as(r,t);as.deepEqual([r.quais.join(' '),r.c],[q,c],t)}
-for(const t of ['não liga o aspirador 1','liga o aspirador 1 amanhã','limpar o aspirador','compra um aspirador','agenda trocar o filtro do aspirador amanhã','liga a luz','liga o aspirador 3'])as.equal(asp(t),null,t);
+const asp=new Function(cs.slice(cs.indexOf('function aspPedido'),cs.indexOf('const falaAsp'))+';return aspPedido')();
+for(const [t,c] of [['Liga o aspirador','ligar'],['ligue o aspirador, por favor','ligar'],['Zé, liga o robô aspirador','ligar'],['manda o aspirador limpar a casa','ligar'],['para o aspirador','parar'],['desliga o aspirador','parar'],
+ ['manda o aspirador para a base','base'],['manda o aspirador voltar pra base','base'],['recolhe o aspirador','base'],['cadê o aspirador?','achar'],['onde está o aspirador','achar'],['onde o aspirador está','achar'],['como está o aspirador?','estado'],['como o aspirador está','estado']])as.equal(asp(t),c,t);
+for(const t of ['não liga o aspirador','liga o aspirador amanhã','limpar o aspirador','compra um aspirador','agenda trocar o filtro do aspirador amanhã','liga a luz','o aspirador'])as.equal(asp(t),null,t);
 console.log('aspirador ok');

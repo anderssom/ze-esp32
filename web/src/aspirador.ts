@@ -1,25 +1,20 @@
-// ---- os dois aspiradores: entender o pedido. Usado pela pagina de casa e pela de fora ----
-type Asp='ligar'|'parar'|'base'|'achar'|'estado';
-// "liga o aspirador 1", "manda os aspiradores para a base". A frase inteira tem que ser o pedido. quais vazio = nao disse qual
-function aspPedido(t:string):{quais:string[];c:Asp}|null{
+// ---- aspirador: entender o pedido. Usado pela pagina de casa e pela de fora ----
+// "liga o aspirador", "manda o aspirador para a base". A frase inteira tem que ser o pedido
+function aspPedido(t:string):'ligar'|'parar'|'base'|'achar'|'estado'|null{
   const f=t.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g,'').replace(/ +/g,' ').trim()
     .replace(/^(?:ze )?(?:por favor )?(?:pode )?/,'').replace(/(?: agora| por favor)+$/,'');
-  const m=/^(.*?)\b(?:o |os |do |dos )?(?:(dois|2) )?(?:robos? )?aspirador(es)?(?: robos?)?(?: (?:numero )?(1|2|um|dois))?\b(.*)$/.exec(f);
+  const m=/^(.*?)\b(?:o |do )?(?:robo )?aspirador(?: robo)?\b(.*)$/.exec(f);
   if(!m)return null;
-  const antes=m[1].trim(),depois=m[5].trim(),base=/^(?:voltar |ir )?(?:para |pra |pro |na |no |a )(?:a |o )?(?:base|carregador|carregar)$/.test(depois);
-  const c:Asp|null=base&&/^(?:mand|coloc|bot|lev|volt|poe|recolh)\w*$/.test(antes)?'base'
-    :/^(?:recolh)(?:a|e|er)$/.test(antes)&&!depois?'base'
-    :/^mand(?:a|e|ar)$/.test(antes)&&/^(?:limpar|aspirar)(?: a casa)?$/.test(depois)?'ligar'
-    :depois&&!/^(?:esta|estao)$/.test(depois)?null
-    :/^(?:lig|inici|comec|acion)(?:a|ar|ue)$|^(?:inicie|comece|acione)$/.test(antes)&&!depois?'ligar'
-    :/^(?:para|pare|parar|pausa|pause|pausar|deslig(?:a|ue|ar))$/.test(antes)&&!depois?'parar'
-    :/^(?:cade|ach(?:a|e|ar)|encontr(?:a|e|ar)|apit(?:a|e|ar)|onde esta|onde estao)$/.test(antes)?'achar'
-    :/^como (?:esta|estao)$/.test(antes)||antes==='como'?'estado':null;
-  if(!c)return null;
-  const n=m[4];
-  return {c,quais:m[3]||m[2]?['asp1','asp2']:n?[n==='1'||n==='um'?'asp1':'asp2']:c==='estado'?['asp1','asp2']:[]};
+  const antes=m[1].trim(),depois=m[2].trim();
+  if(/^(?:voltar |ir )?(?:para |pra |pro |na |no |a )(?:a |o )?(?:base|carregador|carregar)$/.test(depois))
+    return /^(?:mand|coloc|bot|lev|volt|poe|recolh)\w*$/.test(antes)?'base':null;
+  if(/^mand(?:a|e|ar)$/.test(antes))return /^(?:limpar|aspirar)(?: a casa)?$/.test(depois)?'ligar':null;
+  if(/^como$/.test(antes)&&/^esta$/.test(depois))return 'estado';
+  if(depois&&!(depois==='esta'&&antes==='onde'))return null;
+  return /^recolh(?:a|e|er)$/.test(antes)?'base'
+    :/^(?:lig|inici|comec|acion)(?:a|ar|ue)$|^(?:inicie|comece|acione)$/.test(antes)?'ligar'
+    :/^(?:para|pare|parar|pausa|pause|pausar|deslig(?:a|ue|ar))$/.test(antes)?'parar'
+    :/^(?:cade|ach(?:a|e|ar)|encontr(?:a|e|ar)|apit(?:a|e|ar)|onde(?: esta)?)$/.test(antes)?'achar'
+    :antes==='como esta'?'estado':null;
 }
-const QUAL_ASP='qual deles? Diga aspirador 1, aspirador 2 ou os dois aspiradores';
-function falaAsp(d:string,c:string,r:Record<string,any>){
-  return 'Aspirador '+d.slice(3)+': '+(c==='achar'?'mandei apitar':r.asp+(r.bateria===undefined?'':', bateria em '+r.bateria+'%'))+'.';
-}
+const falaAsp=(c:string,r:Record<string,any>)=>c==='achar'?'Mandei o aspirador apitar.':'O aspirador esta '+r.asp+(r.bateria===undefined?'':', com '+r.bateria+'% de bateria')+'.';
