@@ -1,0 +1,26 @@
+<!doctype html><html lang=pt-BR><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv=Content-Security-Policy content="default-src 'none';script-src 'self';style-src 'self';img-src 'self';manifest-src 'self';connect-src wss://*.emqxsl.com:8084;base-uri 'none';form-action 'none'">
+<meta name=referrer content=no-referrer><meta name=robots content=noindex>
+<title>Zé - casa</title>
+<link rel=manifest href=app.json><link rel=icon href=icone.png><link rel=apple-touch-icon href=icone.png>
+<meta name=theme-color content=#0b0b0b><link rel=stylesheet href=style.css>
+<h1>Zé</h1>
+<div id=aviso aria-live=polite>conectando...</div>
+<p id=parear hidden>Este aparelho ainda não foi liberado. Em casa, no Wi-Fi do Zé, abra a página dele e toque em <b>usar fora de casa</b>.</p>
+<main id=painel hidden>
+  <button id=falar hidden>&#127908; falar</button>
+  <div id=conf hidden><button id=sim>SIM</button><button id=nao>NÃO</button></div>
+  <div class=par>
+    <button data-liga=luz>&#128161; luz<small>...</small></button>
+    <button data-liga=ventilador>&#127744; ventilador<small>...</small></button>
+  </div>
+  <section><h2>&#10052;&#65039; ar <small id=ear>...</small></h2>
+    <button data-d=ar data-c=ligar>ligar</button><button data-d=ar data-c=desligar>desligar</button>
+    <select id=temp aria-label="temperatura do ar"><option value="">temp.</select></section>
+  <section><h2>&#127946; bomba <small id=ebomba>...</small></h2>
+    <button data-d=bomba data-c=ligar>ligar</button><button data-d=bomba data-c=desligar>desligar</button>
+    <button id=ver>atualizar</button></section>
+  <button id=esquecer>esquecer este aparelho</button>
+</main>
+<script src=app.js></script>

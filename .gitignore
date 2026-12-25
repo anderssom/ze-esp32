@@ -6,3 +6,5 @@ site/demo.gif
 mac/pagina/
 casa/*.json
 casa/venv/
+web/node_modules/
+web/build/

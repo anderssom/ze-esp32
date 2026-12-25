@@ -13,6 +13,12 @@ do projeto dele. Fiz as mudanças com ajuda de IA (Claude Code).
 - **Músicas no buzzer**: seis prontas, ou uma melodia curta composta na hora.
 - **Ponte para Linux** (`linux/cozmo_linux.py`): abre sites, pesquisa e cria páginas.
 - **Smart Life / Tuya** (`casa/ar.py`): liga, desliga e ajusta o ar-condicionado.
+- **Alarmes, timers e lembretes**: ficam guardados na placa e tocam no buzzer mesmo com a página fechada.
+- **Luz e ventilador CozyLife**: o robô fala direto com eles na rede de casa, sem nuvem e sem PC.
+- **Ar e bomba sem PC**: o robô fala com a nuvem da Tuya; a página pede uma senha antes.
+- **Uso fora de casa** (`docs/`): uma página no GitHub Pages manda pedidos assinados por um broker MQTT
+  (EMQX Serverless). Ela não guarda segredo nenhum: cada aparelho é liberado em casa, por um link que o robô gera.
+- **App instalável**: no Chrome do PC ou do Android, a página oferece o botão "instalar app".
 - **Bomba da piscina com confirmação**: a página só envia o comando depois de um "sim" dado em até
   1 minuto. O modelo sozinho não consegue acionar a bomba.
 - **A caixa de texto também executa ações**, sem precisar abrir a conversa.
@@ -28,8 +34,8 @@ não foram montados nesta versão.
 
    ```bash
    arduino-cli lib install ArduinoJson ESP32Servo "Adafruit SSD1306" "Adafruit GFX Library"
-   arduino-cli compile --fqbn esp32:esp32:esp32 .
-   arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 .
+   arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app .
+   arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32:PartitionScheme=huge_app .
    ```
 
 3. Para controlar o computador, ajuste `COZMO_ORIGIN` em `linux/cozmo_linux.py` com o IP do robô e rode
@@ -230,6 +236,9 @@ estar aberta no Chrome **do Mac**, não no celular.
 
 ```
 cozmo.ino              sketch principal: rosto, voz, jogos, sensores, servidor web
+web/                   página em TypeScript; depois de mudar, rode "npm install && npm test" ali dentro
+docs/                  página para usar fora de casa, gerada a partir de web/remoto/
+pagina.h               página pronta e comprimida, gerada a partir de web/
 secrets.example.h      modelo de configuração (copie para secrets.h)
 mac/cozmo_mac.py       ponte que deixa ele controlar o Mac
 mac/test_cozmo_mac.py  testes da ponte (não tocam no WhatsApp de verdade)

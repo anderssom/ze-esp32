@@ -1,0 +1,13 @@
+{
+  "name": "ze-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node montar.mjs && tsc -p remoto && node remoto/montar.mjs",
+    "test": "npm run build && node teste.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.3"
+  }
+}

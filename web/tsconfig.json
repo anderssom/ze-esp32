@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "strict": true, "target": "ES2022", "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": [],
+    "module": "none", "outFile": "build/app.js", "removeComments": true, "noEmitOnError": true
+  },
+  "files": ["src/tipos.ts", "src/pagina.ts", "src/alarmes.ts", "src/casa.ts", "src/funcoes.ts", "src/musicas.ts", "src/conversa.ts"]
+}

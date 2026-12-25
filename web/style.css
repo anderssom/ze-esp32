@@ -1,0 +1,50 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:1040px;background:#0b0b0b;color:#eee;font:600 16px system-ui;
+  padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+/* 16px nos campos: abaixo disso o iPhone da zoom sozinho */
+button,input,select{font:inherit;color:inherit;min-height:48px;border:0;border-radius:12px;background:#2c2c2c;padding:10px 12px;min-width:0}
+button{cursor:pointer;touch-action:manipulation}
+button:active{filter:brightness(1.25)}
+:focus-visible{outline:3px solid #60c8ff;outline-offset:2px}
+header{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:18px;margin:0}
+#instalar{background:#22c55e;color:#000}
+main,section{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start;min-width:0}
+#ans{padding:16px;background:#1b1b1b;border-radius:14px;min-height:56px;font-weight:400;line-height:1.4;text-align:center;overflow-wrap:anywhere}
+.linha{display:flex;gap:8px}
+#senha{flex:1;background:#222}
+#q{flex:1;background:#222;font-weight:400}
+#go{background:#22c55e;color:#000}#voz{background:#3b82f6}
+#go,#voz{flex:0 0 52px}
+#conv{background:#a855f7;font-size:18px;font-weight:800;min-height:60px;color:#fff}
+#altoca{display:grid;gap:8px}
+#alpara{background:#ef4444;font-size:18px;font-weight:800;min-height:64px;color:#fff}
+.cartao{padding:12px;background:#1b1b1b;border-radius:14px}
+.marcar{display:flex;flex-wrap:wrap;gap:8px}
+.marcar>*{flex:1 1 124px}
+#alh,#ald{color-scheme:dark}
+#alok{background:#eab308;color:#000}
+.alarme{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;font-weight:400}
+.alarme span{min-width:0;overflow-wrap:anywhere}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+#sopc{display:grid;gap:8px}
+.aparelho{display:grid;grid-template-columns:100px repeat(3,minmax(0,1fr));gap:8px;align-items:center}
+.aparelho button,.aparelho select{padding:10px 4px;font-size:14px;text-align:center}
+.aparelho select{color-scheme:dark}
+#bconf button{flex:1;min-height:60px}#bconf button:first-child{background:#22c55e;color:#000}
+.casa button{min-height:64px}
+.casa small{display:block;font-weight:400}
+.casa .ligado{background:#eab308;color:#000}
+.casa button:disabled{opacity:.6}
+.fora{display:block;background:#22c55e;color:#000;border-radius:12px;padding:14px;text-align:center}
+.humores{grid-template-columns:repeat(3,minmax(0,1fr))}
+.humores button{color:#000;font-size:14px;padding:10px 4px}
+#m1{background:#22c55e}#m3{background:#ef4444}#m2{background:#60a5fa}
+#m5{background:#eab308}#m6{background:#f97316}#m4{background:#7c3aed;color:#fff}
+/* tablet, PC e celular deitado: conversa de um lado, atalhos do outro */
+@media (min-width:720px){
+  main{grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+  .fala{position:sticky;top:12px}
+  #ans{min-height:110px;font-size:18px;display:grid;place-items:center}
+}

@@ -82,6 +82,7 @@ class Ponte(base.Handler):
         try:
             self.reply(200, bomba(parse_qs(u.query)))
         except ValueError as e:
+            print("-> bomba: ERRO:", e, flush=True)
             self.reply(400, {"erro": str(e)})
 
 

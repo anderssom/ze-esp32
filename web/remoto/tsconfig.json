@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "strict": true, "target": "ES2022", "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": [],
+    "module": "none", "outFile": "../../docs/app.js", "removeComments": true, "noEmitOnError": true
+  },
+  "files": ["app.ts"]
+}

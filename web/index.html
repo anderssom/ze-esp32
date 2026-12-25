@@ -1,0 +1,62 @@
+<!doctype html><html lang=pt-BR><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Zé</title>
+<link rel=manifest href=/app.json><link rel=icon href=/icone.png><link rel=apple-touch-icon href=/icone.png>
+<meta name=theme-color content=#0b0b0b><meta name=apple-mobile-web-app-capable content=yes>
+<style>/*css*/</style>
+<header><h1 id=h>...</h1><button id=instalar hidden>&#128242; instalar app</button></header>
+<main>
+<section class=fala>
+  <div id=ans aria-live=polite>pergunte alguma coisa</div>
+  <div class=linha>
+    <input id=q placeholder="fala com ele..." aria-label="mensagem para o Zé" enterkeyhint=send autocomplete=off>
+    <button id=voz aria-label="gravar pergunta">&#127908;</button>
+    <button id=go aria-label=enviar>&#9654;</button>
+  </div>
+  <form id=senhaf class=linha hidden><input id=senha type=password inputmode=numeric autocomplete=off placeholder="senha da casa" aria-label="senha da casa"><button>OK</button></form>
+  <div id=bconf class=linha hidden><button data-q=sim>SIM</button><button data-q="não">NÃO</button></div>
+  <button id=conv>CONVERSAR</button>
+  <div id=altoca hidden><button id=alpara>PARAR ALARME</button><button id=alsono>mais 10 minutos</button></div>
+  <div class=cartao>
+    <div class=marcar>
+      <input id=alh type=time aria-label="hora do alarme">
+      <select id=ald aria-label=repetir><option value="">uma vez<option value=todos>todo dia<option value=uteis>seg a sex<option value=fim_de_semana>sab e dom</select>
+      <button id=alok>&#9200; marcar</button>
+    </div>
+    <div id=allist></div>
+  </div>
+</section>
+<section class=atalhos>
+  <div class="grade casa">
+    <button data-casa=luz aria-pressed=false>&#128161; luz<small>...</small></button>
+    <button data-casa=ventilador aria-pressed=false>&#127744; ventilador<small>...</small></button>
+  </div>
+  <div id=sopc>
+    <div class=aparelho><span>&#10052;&#65039; ar</span>
+      <button data-ar=ligar>ligar</button><button data-ar=desligar>desligar</button>
+      <select id=artemp aria-label="temperatura do ar"><option value="">temp.</select></div>
+    <div class=aparelho><span>&#127946; bomba</span>
+      <button data-q="liga a bomba">ligar</button><button data-q="desliga a bomba">desligar</button>
+      <button id=bver>ver</button></div>
+  </div>
+  <div class=grade>
+    <button onclick="tocarMusica('jingle_bells')">&#127876; jingle bells</button>
+    <button onclick="tocarMusica('parabens')">&#127874; parabéns</button>
+    <button onclick="tocarMusica('ode_alegria')">&#127925; ode à alegria</button>
+    <button onclick="pararMusica()">&#9209; parar música</button>
+    <button data-q="que horas sao?">que horas são</button>
+    <button data-q="quanto esta o bitcoin?">bitcoin</button>
+    <button data-q="qual a temperatura agora?">temperatura</button>
+    <button data-q="me conta uma curiosidade curta">curiosidade</button>
+    <button onclick="esp('/arm?a=wave')">&#128075; tchau</button>
+    <button onclick="esp('/arm?a=dance')">&#128131; dançar</button>
+  </div>
+  <button id=fora>&#127758; usar fora de casa</button>
+  <a id=foral class=fora hidden rel=noreferrer>abrir a pagina de fora de casa</a>
+  <div class="grade humores">
+    <button id=m1>FELIZ</button><button id=m3>BRAVO</button><button id=m2>TRISTE</button>
+    <button id=m5>CURIOSO</button><button id=m6>SURPRESO</button><button id=m4>SONO</button>
+  </div>
+</section>
+</main>
+<script>/*js*/</script>

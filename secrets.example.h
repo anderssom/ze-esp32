@@ -18,3 +18,24 @@
 #define CIDADE "Sua-Cidade"
 #define LAT "-19.39"
 #define LON "-40.07"
+
+// Opcional: luz e ventilador CozyLife. IP de cada um; fixe no roteador para nao mudar.
+// #define LUZ_IP  "192.168.0.50"
+// #define VENT_IP "192.168.0.51"
+
+// Opcional: ar-condicionado e bomba pela nuvem da Tuya. A pagina pede ZE_SENHA antes de mexer neles.
+// #define TUYA_ID     "access id"
+// #define TUYA_SECRET "access secret"
+// #define TUYA_HOST   "openapi.tuyaus.com"
+// #define TUYA_HUB    "id do controle universal"
+// #define TUYA_AR     "id do ar"
+// #define TUYA_BOMBA  "id do interruptor da bomba"
+// #define ZE_SENHA    "123456"
+
+// Opcional: uso fora de casa, por um EMQX Serverless (plano gratuito) e a pagina de docs/ no GitHub Pages.
+// #define REMOTO_HOST   "xxxx.ala.us-east-1.emqxsl.com"
+// #define REMOTO_USER   "usuario"
+// #define REMOTO_PASS   "senha"
+// #define REMOTO_CHAVE  "64 caracteres hexadecimais ao acaso"   // openssl rand -hex 32
+// #define REMOTO_CASA   "16 caracteres hexadecimais ao acaso"   // openssl rand -hex 8
+// #define REMOTO_PAGINA "https://SEU-USUARIO.github.io/ze-esp32/"
