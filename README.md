@@ -23,8 +23,7 @@ do projeto dele. Fiz as mudanças com ajuda de IA (Claude Code).
   1 minuto. O modelo sozinho não consegue acionar a bomba.
 - **Bomba com hora para desligar**: com ela já ligada, escolha 5 min, 3 h ou 6 h, ou peça por voz de 1 minuto
   a 12 horas ("desliga a bomba em 3 horas"). O tempo conta a partir do "sim", e dá para cancelar. O horário
-  fica gravado na placa: vale com a página fechada e depois de faltar luz. Os prazos de 3 h e 6 h ainda não
-  foram testados até o fim.
+  fica gravado na placa: vale com a página fechada e depois de faltar luz.
 - **A caixa de texto também executa ações**, sem precisar abrir a conversa.
 
 Testado em um ESP32 WROOM-32 de 38 pinos com OLED e buzzer. LEDs, servo, botão e sensor de som ainda
