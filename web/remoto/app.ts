@@ -43,11 +43,14 @@ function humorPedido(t:string):number{
 }
 
 function bombaTempo(t:string):number{                 // 'desliga a bomba em 6 horas' -> 360 minutos; 0 se nao for isso
+  const N:Record<string,number>={um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,quinze:15,vinte:20,trinta:30,quarenta:40,cinquenta:50,meia:.5};
   const p=t.toLowerCase().normalize('NFD').replace(/[^a-z0-9? ]/g,'').replace(/ +/g,' ').trim();
-  const m=/^(?:ze )?(?:por favor )?(?:pode )?(?:(?:agend|program)(?:a|e|ar) )?(?:(?:para|pra) )?deslig(?:a|ar|ue) a bomba(?: da piscina)? (?:em|daqui a|daqui) (\d{1,3}|uma|meia) ?(minutos?|min|horas?|h)(?: por favor)?$/.exec(p);
+  const m=/(?:^| )(?:em|daqui a|daqui|apos|depois de) (\d{1,3}|[a-z]+) ?(minutos?|min|horas?|h)(?= |$)/.exec(p);
   if(!m)return 0;
-  const n=m[1]==='uma'?1:m[1]==='meia'?.5:+m[1];
-  return m[2][0]==='h'?n*60:m[1]==='meia'?0:n;
+  const n=/\d/.test(m[1])?+m[1]:N[m[1]]||0,resto=p.replace(m[0],'').trim().split(' ');   // o que sobra so pode ser o pedido, sem 'nao' nem 'liga'
+  if(!resto.includes('bomba')||!resto.some(x=>/^deslig/.test(x))||
+    !resto.every(x=>/^(ze|por|favor|pode|quero|agora|a|o|um|da|do|de|para|pra|que|ela|bomba|piscina|deslig(a|ar|ue|amento)|(agend|program|marc|coloc)(a|e|ar|ue)|agendamento)$/.test(x)))return 0;
+  return m[2][0]==='h'?n*60:n%1?0:n;
 }
 const tempoTxt=(m:number)=>m%60?m+(m===1?' minuto':' minutos'):m/60+(m===60?' hora':' horas');
 

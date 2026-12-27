@@ -24,7 +24,8 @@ for(const t of ['acende a luz vermelha','não acende a luz','a luz está ligada?
  for(const x of [0,721,undefined,'x'])as((await f.m('programar',x)).erro);console.log('confirmacao ok',log);
 })();
 const TEMPOS=[['desliga a bomba em 5 minutos',5],['Desligue a bomba da piscina daqui a 6 horas.',360],['agendar para desligar a bomba em 6h',360],['agenda desligar a bomba em 5 min',5],['programa pra desligar a bomba em uma hora',60],['desliga a bomba em meia hora',30],
- ['desliga a bomba',0],['não desliga a bomba em 5 minutos',0],['liga a bomba em 5 minutos',0],['desliga a bomba em 5 minutos?',0],['desliga a luz em 5 minutos',0],['desliga a bomba em 0 minutos',0]];
+ ['programa a bomba para desligar em 5 minutos',5],['Agenda a bomba para desligar em 6 horas',360],['programar o desligamento da bomba em 5 minutos',5],['desligar bomba em cinco minutos',5],['desliga a bomba da piscina após seis horas',360],['Agendar desligamento da bomba daqui a 5 minutos',5],['daqui a 5 minutos desliga a bomba',5],
+ ['agenda comprar bomba em 5 minutos',0],['desliga a bomba e a luz em 5 minutos',0],['agenda desligar a bomba amanhã',0],['desliga a bomba',0],['não desliga a bomba em 5 minutos',0],['liga a bomba em 5 minutos',0],['desliga a bomba em 5 minutos?',0],['desliga a luz em 5 minutos',0],['desliga a bomba em 0 minutos',0]];
 for(const [t,n] of TEMPOS)as.equal(f.tempo(t),n,t);
 // pagina de fora de casa: so aceita frase inteira
 const rs=readFileSync(new URL('../docs/app.js',import.meta.url),'utf8');
