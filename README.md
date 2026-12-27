@@ -149,6 +149,10 @@ Exatamente o que foi usado na montagem.
 
 ## Ligação
 
+<img src="assets/ze-pinos.png" width="800" alt="Mapa dos pinos usados pelo Zé no ESP32 WROOM-32 de 38 pinos: OLED, buzzer, LEDs, botão, servo, KY-037 e HC-SR04">
+
+O desenho é da placa de 38 pinos. Na de 30 pinos, os números são os mesmos, mas as posições mudam.
+
 | Pino | Ligado em |
 |---|---|
 | D21 / D22 | OLED: SDA / SCL (3V3 e GND) |
