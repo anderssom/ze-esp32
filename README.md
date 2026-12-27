@@ -21,6 +21,10 @@ do projeto dele. Fiz as mudanças com ajuda de IA (Claude Code).
 - **App instalável**: no Chrome do PC ou do Android, a página oferece o botão "instalar app".
 - **Bomba da piscina com confirmação**: a página só envia o comando depois de um "sim" dado em até
   1 minuto. O modelo sozinho não consegue acionar a bomba.
+- **Bomba com hora para desligar**: com ela já ligada, escolha 5 min, 3 h ou 6 h, ou peça por voz de 1 minuto
+  a 12 horas ("desliga a bomba em 3 horas"). O tempo conta a partir do "sim", e dá para cancelar. O horário
+  fica gravado na placa: vale com a página fechada e depois de faltar luz. Os prazos de 3 h e 6 h ainda não
+  foram testados até o fim.
 - **A caixa de texto também executa ações**, sem precisar abrir a conversa.
 
 Testado em um ESP32 WROOM-32 de 38 pinos com OLED e buzzer. LEDs, servo, botão e sensor de som ainda
@@ -152,6 +156,9 @@ Exatamente o que foi usado na montagem.
 <img src="assets/ze-pinos.png" width="800" alt="Mapa dos pinos usados pelo Zé no ESP32 WROOM-32 de 38 pinos: OLED, buzzer, LEDs, botão, servo, KY-037 e HC-SR04">
 
 O desenho é da placa de 38 pinos. Na de 30 pinos, os números são os mesmos, mas as posições mudam.
+
+Se o alarme aparece tocando na página, mas não sai som, desligue o USB e confira o buzzer: (+) só no G25 e
+(−) no GND, sem um segundo fio.
 
 | Pino | Ligado em |
 |---|---|
