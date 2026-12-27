@@ -1,5 +1,5 @@
 // ---- bomba da piscina: so com um "sim" novo da pessoa, em ate 1 minuto ----
-let bomba:{acao:string,em:number}|null=null;                                // {acao,em}: pedido esperando a confirmacao
+let bomba:{acao:string,em:number,min:number}|null=null;                     // {acao,em,min}: pedido esperando a confirmacao
 function bombaSim(t:string,acao:string){                     // a frase inteira tem que ser um sim; 'pode chover?' nao vale
   const p=t.toLowerCase().normalize('NFD').replace(/[^a-z ]/g,' ').trim().split(/ +/);
   const contra=acao==='ligar'?/^deslig/:/^lig/;
@@ -11,22 +11,38 @@ function bombaPedido(t:string){                       // 'liga a bomba da piscin
   const m=/^(?:ze )?(?:por favor )?(?:pode )?(des)?lig(?:a|ar|ue) a bomba(?: da piscina)?(?: agora)?(?: por favor)?$/.exec(p);
   return m?(m[1]?'desligar':'ligar'):'';
 }
-async function mexerBomba(acao:string):Promise<Resposta>{
+function bombaTempo(t:string):number{                 // 'desliga a bomba em 6 horas' -> 360 minutos; 0 se nao for isso
+  const p=t.toLowerCase().normalize('NFD').replace(/[^a-z0-9? ]/g,'').replace(/ +/g,' ').trim();
+  const m=/^(?:ze )?(?:por favor )?(?:pode )?(?:(?:agend|program)(?:a|e|ar) )?(?:(?:para|pra) )?deslig(?:a|ar|ue) a bomba(?: da piscina)? (?:em|daqui a|daqui) (\d{1,3}|uma|meia) ?(minutos?|min|horas?|h)(?: por favor)?$/.exec(p);
+  if(!m)return 0;
+  const n=m[1]==='uma'?1:m[1]==='meia'?.5:+m[1];
+  return m[2][0]==='h'?n*60:m[1]==='meia'?0:n;
+}
+const tempoTxt=(m:number)=>m%60?m+(m===1?' minuto':' minutos'):m/60+(m===60?' hora':' horas');
+const bombaFrase=(acao:string,min:number)=>acao==='programar'?'programar a bomba da piscina para desligar em '+tempoTxt(min):acao+' a bomba da piscina';
+const bombaFala=(r:Resposta)=>'a bomba da piscina esta '+r.bomba+(r.desliga?' e desliga '+r.desliga:'')+'.';
+async function mexerBomba(acao:string,minutos?:unknown):Promise<Resposta>{
+  const min=acao==='programar'?Math.round(Number(minutos)):0;
   if(!temSenha())return SEM_SENHA;              // antes da pergunta, para nao gastar o sim
   {
     if(acao==='estado'){
       const r=await nuvem('bomba','estado');
-      return r.erro?r:{...r,fala:'A bomba da piscina esta '+r.bomba+'.'};
+      return r.erro?r:{...r,fala:bombaFala(r).replace('a','A')};
     }
-    if(acao!=='ligar'&&acao!=='desligar')return {erro:'na bomba eu so sei ligar, desligar e ver o estado'};
+    if(acao==='cancelar'){                      // nao mexe na bomba: nao precisa do sim
+      const r=await nuvem('bomba','cancelar');
+      return r.erro?r:{...r,fala:'Cancelei. A bomba nao vai mais desligar sozinha.'};
+    }
+    if(acao!=='ligar'&&acao!=='desligar'&&acao!=='programar')return {erro:'na bomba eu so sei ligar, desligar, programar o desligamento e ver o estado'};
+    if(acao==='programar'&&!(min>=1&&min<=720))return {erro:'diga em quanto tempo a bomba deve desligar, de 1 minuto ate 12 horas'};
     const b=bomba;bomba=null;                  // cada sim vale para um comando so
-    if(!b||b.acao!==acao||Date.now()-b.em>60000||lastUserAt<=b.em||!bombaSim(lastUserText,acao)){
-      bomba={acao,em:Date.now()};
-      return {executado:false,fala:'Posso '+acao+' a bomba da piscina? Responda sim ou nao.',
-              instrucao:'NADA foi feito. Faca essa pergunta e espere. So depois do sim chame pool_pump de novo com a mesma action.'};
+    if(!b||b.acao!==acao||b.min!==min||Date.now()-b.em>60000||lastUserAt<=b.em||!bombaSim(lastUserText,acao)){
+      bomba={acao,em:Date.now(),min};
+      return {executado:false,fala:'Posso '+bombaFrase(acao,min)+'? Responda sim ou nao.',
+              instrucao:'NADA foi feito. Faca essa pergunta e espere. So depois do sim chame pool_pump de novo com a mesma action e os mesmos minutes.'};
     }
-    const r=await nuvem('bomba',acao);
-    return r.erro?r:{...r,executado:true,fala:'Pronto, a bomba da piscina esta '+r.bomba+'.'};
+    const r=await nuvem('bomba',acao==='programar'?'timer':acao,min?String(min):'');
+    return r.erro?r:{...r,executado:true,fala:'Pronto, '+bombaFala(r)};
   }
 }
 // ---- luz e ventilador da casa: quem fala com eles e a placa, entao funciona sem o PC ----

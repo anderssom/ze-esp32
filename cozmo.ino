@@ -147,6 +147,7 @@ bool alOn = false;            // tocando agora
 String alTxt, alSom, alHora;
 uint32_t tAlarme = 0;
 Preferences nvs;
+uint32_t bombaOff = 0;                          // 0 = nada programado. Depois do setup, so a tarefa de rede mexe
 
 // ---- pedra, papel e tesoura ----
 enum RpsPhase { RPS_OFF, RPS_COUNT, RPS_REVEAL, RPS_RESULT };
@@ -420,6 +421,7 @@ bool alSalvar() {
 
 void alCarregar() {
   nvs.begin("alarmes");
+  bombaOff = nvs.getUInt("bombaOff", 0);
   JsonDocument d;
   if (!nvs.isKey("lista") || deserializeJson(d, nvs.getString("lista"))) return;
   for (JsonObject o : d.as<JsonArray>())
@@ -682,6 +684,14 @@ int tuBombaLigada(WiFiClientSecure &cli, JsonDocument &r) {   // 1, 0 ou -1 se n
   for (JsonObject x : r["result"].as<JsonArray>()) if (x["code"] == "switch_1") return (x["value"] | false) ? 1 : 0;
   return -1;
 }
+// Desligamento programado da bomba: a hora fica gravada na placa, entao vale com a pagina fechada e depois de faltar luz.
+#define BOMBA_MAX_MIN 720
+bool bombaMarca(uint32_t q) {
+  if (q == bombaOff) return true;
+  if (q ? nvs.putUInt("bombaOff", q) != 4 : !nvs.remove("bombaOff")) return false;
+  bombaOff = q;
+  return true;
+}
 // Aspirador: ligar, parar, base, achar ou estado. So diz que fez depois de ver o estado mudar.
 String aspFaz(WiFiClientSecure &cli, const String &id, const String &acao, JsonDocument &sai) {
   const String u = "/v1.0/iot-03/devices/" + id;
@@ -746,11 +756,17 @@ String tuFaz(const String &disp, const String &acao, const String &val, JsonDocu
                               : String("{\"code\":\"power\",\"value\":") + (acao == "ligar" ? "1}" : "0}");
     return tuPede(cli, base + "/air-conditioners/" TUYA_AR "/command", c, r);
   }
+  if (acao == "cancelar") {
+    if (!bombaOff) return "a bomba nao tem desligamento programado";
+    if (!bombaMarca(0)) return "nao consegui apagar da memoria. A bomba ainda vai desligar" + quandoTxt(bombaOff);
+    sai["cancelou"] = true;
+    return "";
+  }
   e = tuPede(cli, "/v1.0/iot-03/devices/" TUYA_BOMBA, "", r);
   if (e.length()) return e;
   if (!(r["result"]["online"] | false)) return "o interruptor da bomba esta sem internet";
   int v;
-  if (acao == "estado") v = tuBombaLigada(cli, r);
+  if (acao == "estado" || acao == "timer") v = tuBombaLigada(cli, r);
   else {
     int quero = acao == "ligar";
     e = tuPede(cli, "/v1.0/iot-03/devices/" TUYA_BOMBA "/commands",
@@ -761,8 +777,24 @@ String tuFaz(const String &disp, const String &acao, const String &val, JsonDocu
     if (v != quero) return "mandei o comando, mas o interruptor nao confirmou. Confira a bomba";
   }
   if (v < 0) return "nao consegui ler o estado da bomba";
+  if (acao == "timer") {
+    if (!v) return "a bomba ja esta desligada. Ligue primeiro e depois programe";
+    if (!bombaMarca(time(nullptr) + val.toInt() * 60)) return "nao consegui gravar na memoria. Nada foi programado";
+  }
+  if (acao == "desligar") bombaMarca(0);        // ja desligou: o que estava programado perde o sentido
   sai["bomba"] = v ? "ligada" : "desligada";
+  if (bombaOff) sai["desliga"] = quandoTxt(bombaOff);
   return "";
+}
+void bombaTick() {                              // roda na tarefa de rede; se falhar, tenta de novo a cada minuto
+  static uint32_t tTenta = 0;
+  if (!bombaOff || time(nullptr) < (time_t)max(bombaOff, (uint32_t)HORA_OK) || (tTenta && millis() - tTenta < 60000)) return;
+  JsonDocument s;
+  String e = tuFaz("bomba", "desligar", "", s);
+  tTenta = millis() | 1;
+  Serial.printf("bomba programada: %s\n", e.length() ? e.c_str() : "desligou");
+  answer = e.length() ? "Nao consegui desligar a bomba na hora marcada. Vou tentar de novo." : "Desliguei a bomba na hora marcada.";
+  answerReady = true;
 }
 // ---------------- tarefas (Neon) ----------------
 // Cria no Task Master (task), no DevKanban (dev) ou na Agenda (agenda). quando = "", so o dia (Agenda) ou data em UTC. Devolve "" ou o erro.
@@ -822,7 +854,8 @@ String tuInvalido(const String &d, const String &a, int g) {   // "" se o pedido
   if (d == "aspirador") return !*TUYA_ASP ? "o aspirador nao esta configurado no Ze" : a == "ligar" || a == "parar" || a == "base" || a == "achar" || a == "estado" ? "" : "no aspirador eu so sei ligar, parar, mandar para a base, achar e ver o estado";
   bool simples = a == "ligar" || a == "desligar" || a == "estado";
   if (d == "ar") return simples || (a == "temp" && g >= 16 && g <= 30) ? "" : "no ar eu so sei ligar, desligar e por de 16 a 30 graus";
-  return d == "bomba" && simples ? "" : "na bomba eu so sei ligar, desligar e ver o estado";
+  if (d == "bomba" && a == "timer") return g >= 1 && g <= BOMBA_MAX_MIN ? "" : "programo a bomba para desligar em 1 minuto ate 12 horas";
+  return d == "bomba" && (simples || a == "cancelar") ? "" : "na bomba eu so sei ligar, desligar, programar o desligamento e ver o estado";
 }
 void tuTarefa() {                               // roda na tarefa de rede
   JsonDocument s;
@@ -994,7 +1027,7 @@ void askLLM(const String &q) {
     "curto que vai fazer: "
     "ar-condicionado: f air_conditioner, a {\"action\":\"ligar|desligar|temp|estado\",\"temperature\":16 a 30, so em temp}; "
     "aspirador robo: f vacuum, a {\"action\":\"ligar|parar|base|achar|estado\"}; "
-    "bomba da piscina: f pool_pump, a {\"action\":\"ligar|desligar|estado\"} (o sistema pede a confirmacao; mande f direto; se perguntarem se a bomba esta ligada, mande SEMPRE f com estado, porque isso nao vem nos DADOS); "
+    "bomba da piscina: f pool_pump, a {\"action\":\"ligar|desligar|programar|cancelar|estado\",\"minutes\":numero, so em programar} (programar = desligar daqui a X tempo; cancelar = desistir disso; o sistema pede a confirmacao; mande f direto; se perguntarem se a bomba esta ligada, mande SEMPRE f com estado, porque isso nao vem nos DADOS); "
     "abrir no computador: f mac_open, a {\"target\":\"whatsapp|claude|vscode|agenda|gmail|drive|instagram|youtube\"}; "
     "pesquisar: f mac_search, a {\"site\":\"google|youtube\",\"query\":\"...\"}; "
     "alarme, timer ou lembrete: f alarm, a {\"action\":\"criar|listar|cancelar|parar|soneca\"}; para criar, \"in_minutes\":numero se for daqui a "
@@ -1077,6 +1110,7 @@ void askLLM(const String &q) {
 void netTask(void *) {
   for (;;) {
     if (tuFase == TU_FILA) tuTarefa();
+    bombaTick();
     remotoTarefa();
     if (askPending) {
       String q = pendingQ;

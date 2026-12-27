@@ -105,9 +105,10 @@ const FUNCS=[
    when:{type:'string',description:'dia e hora como a pessoa disse: "sexta as 10h", "amanha as 3 da tarde", "dia 5". Vazio se nao disse'}},
    required:['app','title']}},
  {name:'pool_pump',
-  description:'Bomba da piscina: ligar, desligar ou ver o estado. Para ligar e desligar o sistema exige confirmacao: '+
+  description:'Bomba da piscina: ligar, desligar, ver o estado, programar (desliga sozinha daqui a minutes minutos) ou cancelar o que foi programado. Para ligar, desligar e programar o sistema exige confirmacao: '+
               'a primeira chamada nao faz nada e devolve a pergunta; depois que a pessoa disser sim, chame de novo igual.',
-  parameters:{type:'object',properties:{action:{type:'string',enum:['ligar','desligar','estado']}},
+  parameters:{type:'object',properties:{action:{type:'string',enum:['ligar','desligar','programar','cancelar','estado']},
+   minutes:{type:'number',description:'so em programar: daqui a quantos minutos desligar, de 1 a 720. 6 horas = 360'}},
    required:['action']}},
  {name:'home_device',
   description:'Luz e ventilador da casa: ligar, desligar ou ver o estado. "acende a luz", sem dizer cor, e esta aqui. '+
@@ -232,7 +233,7 @@ async function runFn(name:string,a:Args):Promise<Resposta>{
    return await criarTarefa({app:/kanban/i.test(String(a.app))?'dev':/agenda/i.test(String(a.app))?'agenda':'task',titulo,quando:q.quando,semHora:q.semHora});
  }
  if(name==='vacuum')return await mexerAsp(String(a.action));
- if(name==='pool_pump')return await mexerBomba(a.action);
+ if(name==='pool_pump')return await mexerBomba(a.action,a.minutes);
  if(name==='home_device'){const r=await mexerCasa(a.device,a.action);verCasa();return r}
  if(name==='play_song')return await tocarMusica(a.song,a.song==='propria'?(a.notes||'?'):'',a.bpm);
  if(name==='stop_song')return pararMusica();

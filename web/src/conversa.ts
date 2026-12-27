@@ -27,8 +27,8 @@ function settings(){
      'Voce controla o ar-condicionado da casa: quando pedirem, chame air_conditioner UMA vez e confirme bem '+
      'curto. O sinal e infravermelho: diga que mandou o comando. Se voltar erro, explique o erro. Nao mexa no ar '+
      'sem pedido; se so reclamarem de calor ou frio, pergunte antes. '+
-     'Voce controla a bomba da piscina com pool_pump, so quando pedirem. Para ligar ou desligar, chame pool_pump: ela '+
-     'devolve uma pergunta; faca a pergunta e espere. Se a pessoa disser sim, chame pool_pump de novo com a mesma action. '+
+     'Voce controla a bomba da piscina com pool_pump, so quando pedirem. Para ligar, desligar ou programar para desligar daqui a um tempo, chame pool_pump: ela '+
+     'devolve uma pergunta; faca a pergunta e espere. Se a pessoa disser sim, chame pool_pump de novo com a mesma action e os mesmos minutes. '+
      'Se disser nao, nao chame. So diga que a bomba ligou ou desligou se voltar executado true. '+
      'Voce marca alarmes, timers e lembretes com alarm: quando pedirem, chame na hora e repita o que voltar em fala. Se '+
      'faltar a hora, pergunte. Se pedirem para parar o alarme que esta tocando, chame alarm com parar. '+

@@ -11,6 +11,7 @@ const pend=new Map<string,(r:R)=>void>();
 // ---- entender o que a pessoa pediu (voz) ----
 const HUMOR=['neutro','feliz','triste','bravo','com sono','curioso','surpreso'];
 function entender(t:string):{d:string;c:string;v?:string;p?:Record<string,string>}|null{   // a frase inteira tem que ser o pedido
+  const mb=bombaTempo(t);if(mb)return {d:'bomba',c:'timer',v:String(mb)};
   const f=t.toLowerCase().normalize('NFD').replace(/[^a-z0-9: ]/g,'').trim();
   if(/^(para|pare|parar|desliga|desligue|desligar) o alarme$/.test(f))return {d:'alarme',c:'stop'};
   let x=/^(?:(?:coloca|coloque|marca|marque|inicia|poe|bota) )?(?:um )?(?:timer|cronometro) (?:de |para )?(\d{1,4}) minutos?$/.exec(f);
@@ -40,6 +41,15 @@ function humorPedido(t:string):number{
   const i=['nor|neu','fel|ale|con','tri','bra|zan|irr','son','cur','sur'].findIndex(x=>new RegExp('^(?:'+x+')').test(m[1]||'normal'));
   return i;
 }
+
+function bombaTempo(t:string):number{                 // 'desliga a bomba em 6 horas' -> 360 minutos; 0 se nao for isso
+  const p=t.toLowerCase().normalize('NFD').replace(/[^a-z0-9? ]/g,'').replace(/ +/g,' ').trim();
+  const m=/^(?:ze )?(?:por favor )?(?:pode )?(?:(?:agend|program)(?:a|e|ar) )?(?:(?:para|pra) )?deslig(?:a|ar|ue) a bomba(?: da piscina)? (?:em|daqui a|daqui) (\d{1,3}|uma|meia) ?(minutos?|min|horas?|h)(?: por favor)?$/.exec(p);
+  if(!m)return 0;
+  const n=m[1]==='uma'?1:m[1]==='meia'?.5:+m[1];
+  return m[2][0]==='h'?n*60:m[1]==='meia'?0:n;
+}
+const tempoTxt=(m:number)=>m%60?m+(m===1?' minuto':' minutos'):m/60+(m===60?' hora':' horas');
 
 // ---- MQTT 3.1.1 por WebSocket: so o necessario (conectar, assinar, publicar, ping) ----
 function junta(...a:Uint8Array[]){const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o}
@@ -101,11 +111,12 @@ async function chegou(m:string){
 }
 
 // ---- tela ----
+const bombaTxt=(r:R)=>r.bomba+(r.desliga?', desliga '+r.desliga:'');
 const FALA:Record<string,(r:R,v:string)=>string>={
   luz:r=>'A luz esta '+(r.ligado?'acesa':'apagada')+'.',
   ventilador:r=>'O ventilador esta '+(r.ligado?'ligado':'desligado')+'.',
   ar:(r,v)=>'Pronto, mandei o ar '+(v?'para '+v+' graus':r.pedido)+'.',
-  bomba:r=>'A bomba esta '+r.bomba+'.',
+  bomba:r=>r.cancelou?'Cancelei. A bomba nao vai mais desligar sozinha.':'A bomba esta '+bombaTxt(r)+'.',
   aspirador:r=>falaAsp(r.pedido,r)};
 function pintar(d:string,r:R){
   if(d==='luz'||d==='ventilador'){
@@ -113,7 +124,7 @@ function pintar(d:string,r:R){
     b.querySelector('small')!.textContent=r.erro?'sem resposta':d==='luz'?(r.ligado?'acesa':'apagada'):r.ligado?'ligado':'desligado';
   }
   if(d==='aspirador'&&(r.erro||r.asp))$('#e'+d).textContent=r.erro?'sem resposta':r.asp+(r.bateria===undefined?'':', '+r.bateria+'%');
-  if(d==='bomba')$('#ebomba').textContent=r.erro?'sem resposta':r.bomba||'';
+  if(d==='bomba')$('#ebomba').textContent=r.erro?'sem resposta':r.bomba?bombaTxt(r):'';
   if(d==='ar')$('#ear').textContent=r.erro?'sem resposta':r.ligado?'ligado, '+r.temp+'\u00b0':'desligado';
 }
 let vendo=false;
@@ -127,7 +138,8 @@ async function fazer(d:string,c:string,v=''){
   aviso('...');
   const r=await pedir(d,c,v);
   aviso(r.erro?'Nao consegui: '+r.erro:FALA[d]({...r,pedido:c},v));
-  if(!r.erro&&d!=='ar')pintar(d,r);
+  if(!r.erro&&d!=='ar'&&!r.cancelou)pintar(d,r);
+  if(r.cancelou)pintar(d,await pedir(d,'estado'));
   if(!r.erro&&d==='ar')pintar('ar',await pedir('ar','estado'));
 }
 // ---- alarmes ----
@@ -169,17 +181,17 @@ $('#criar').onclick=async()=>{
   b.disabled=false;
 };
 async function cara(m:number){aviso('...');const r=await pedir('cara',String(m));aviso(r.erro?'Nao consegui: '+r.erro:'O Zé ficou '+HUMOR[m]+'!')}
-let conf:{c:string;em:number}|null=null;
+let conf:{c:string;v:string;em:number}|null=null;
 function pedido(d:string,c:string,v=''){                  // a bomba so mexe depois do SIM, em ate 1 minuto
   conf=null;$('#conf').hidden=true;
-  if(d!=='bomba')return fazer(d,c,v);
-  conf={c,em:Date.now()};$('#conf').hidden=false;aviso('Posso '+c+' a bomba da piscina?');
+  if(d!=='bomba'||c==='cancelar')return fazer(d,c,v);
+  conf={c,v,em:Date.now()};$('#conf').hidden=false;aviso('Posso '+(c==='timer'?'programar a bomba da piscina para desligar em '+tempoTxt(+v):c+' a bomba da piscina')+'?');
 }
 $('#sim').onclick=()=>{const x=conf;conf=null;$('#conf').hidden=true;
-  if(x&&Date.now()-x.em<60000)fazer('bomba',x.c);else aviso('Demorou demais. Peca de novo.')};
+  if(x&&Date.now()-x.em<60000)fazer('bomba',x.c,x.v);else aviso('Demorou demais. Peca de novo.')};
 $('#nao').onclick=()=>{conf=null;$('#conf').hidden=true;aviso('Tudo bem, nao mexi na bomba.')};
 document.querySelectorAll<HTMLButtonElement>('[data-liga]').forEach(b=>b.onclick=async()=>{b.disabled=true;await fazer(b.dataset.liga!,'alternar');b.disabled=false});
-document.querySelectorAll<HTMLElement>('[data-d]').forEach(b=>b.onclick=()=>pedido(b.dataset.d!,b.dataset.c!));
+document.querySelectorAll<HTMLElement>('[data-d]').forEach(b=>b.onclick=()=>pedido(b.dataset.d!,b.dataset.c!,b.dataset.v));
 const temp=$<HTMLSelectElement>('#temp');
 for(let g=16;g<=30;g++)temp.add(new Option(g+'\u00b0',String(g)));
 temp.onchange=()=>{const g=temp.value;temp.value='';if(g)pedido('ar','temp',g)};

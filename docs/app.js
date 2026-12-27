@@ -155,6 +155,9 @@ let acesso = null, chave = null, ws = null, pronto = false, resto = new Uint8Arr
 const pend = new Map();
 const HUMOR = ['neutro', 'feliz', 'triste', 'bravo', 'com sono', 'curioso', 'surpreso'];
 function entender(t) {
+    const mb = bombaTempo(t);
+    if (mb)
+        return { d: 'bomba', c: 'timer', v: String(mb) };
     const f = t.toLowerCase().normalize('NFD').replace(/[^a-z0-9: ]/g, '').trim();
     if (/^(para|pare|parar|desliga|desligue|desligar) o alarme$/.test(f))
         return { d: 'alarme', c: 'stop' };
@@ -190,6 +193,15 @@ function humorPedido(t) {
     const i = ['nor|neu', 'fel|ale|con', 'tri', 'bra|zan|irr', 'son', 'cur', 'sur'].findIndex(x => new RegExp('^(?:' + x + ')').test(m[1] || 'normal'));
     return i;
 }
+function bombaTempo(t) {
+    const p = t.toLowerCase().normalize('NFD').replace(/[^a-z0-9? ]/g, '').replace(/ +/g, ' ').trim();
+    const m = /^(?:ze )?(?:por favor )?(?:pode )?(?:(?:agend|program)(?:a|e|ar) )?(?:(?:para|pra) )?deslig(?:a|ar|ue) a bomba(?: da piscina)? (?:em|daqui a|daqui) (\d{1,3}|uma|meia) ?(minutos?|min|horas?|h)(?: por favor)?$/.exec(p);
+    if (!m)
+        return 0;
+    const n = m[1] === 'uma' ? 1 : m[1] === 'meia' ? .5 : +m[1];
+    return m[2][0] === 'h' ? n * 60 : m[1] === 'meia' ? 0 : n;
+}
+const tempoTxt = (m) => m % 60 ? m + (m === 1 ? ' minuto' : ' minutos') : m / 60 + (m === 60 ? ' hora' : ' horas');
 function junta(...a) { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) {
     o.set(x, i);
     i += x.length;
@@ -297,11 +309,12 @@ async function chegou(m) {
     }
     catch (e) { }
 }
+const bombaTxt = (r) => r.bomba + (r.desliga ? ', desliga ' + r.desliga : '');
 const FALA = {
     luz: r => 'A luz esta ' + (r.ligado ? 'acesa' : 'apagada') + '.',
     ventilador: r => 'O ventilador esta ' + (r.ligado ? 'ligado' : 'desligado') + '.',
     ar: (r, v) => 'Pronto, mandei o ar ' + (v ? 'para ' + v + ' graus' : r.pedido) + '.',
-    bomba: r => 'A bomba esta ' + r.bomba + '.',
+    bomba: r => r.cancelou ? 'Cancelei. A bomba nao vai mais desligar sozinha.' : 'A bomba esta ' + bombaTxt(r) + '.',
     aspirador: r => falaAsp(r.pedido, r)
 };
 function pintar(d, r) {
@@ -314,7 +327,7 @@ function pintar(d, r) {
     if (d === 'aspirador' && (r.erro || r.asp))
         $('#e' + d).textContent = r.erro ? 'sem resposta' : r.asp + (r.bateria === undefined ? '' : ', ' + r.bateria + '%');
     if (d === 'bomba')
-        $('#ebomba').textContent = r.erro ? 'sem resposta' : r.bomba || '';
+        $('#ebomba').textContent = r.erro ? 'sem resposta' : r.bomba ? bombaTxt(r) : '';
     if (d === 'ar')
         $('#ear').textContent = r.erro ? 'sem resposta' : r.ligado ? 'ligado, ' + r.temp + '\u00b0' : 'desligado';
 }
@@ -332,8 +345,10 @@ async function fazer(d, c, v = '') {
     aviso('...');
     const r = await pedir(d, c, v);
     aviso(r.erro ? 'Nao consegui: ' + r.erro : FALA[d]({ ...r, pedido: c }, v));
-    if (!r.erro && d !== 'ar')
+    if (!r.erro && d !== 'ar' && !r.cancelou)
         pintar(d, r);
+    if (r.cancelou)
+        pintar(d, await pedir(d, 'estado'));
     if (!r.erro && d === 'ar')
         pintar('ar', await pedir('ar', 'estado'));
 }
@@ -410,24 +425,24 @@ let conf = null;
 function pedido(d, c, v = '') {
     conf = null;
     $('#conf').hidden = true;
-    if (d !== 'bomba')
+    if (d !== 'bomba' || c === 'cancelar')
         return fazer(d, c, v);
-    conf = { c, em: Date.now() };
+    conf = { c, v, em: Date.now() };
     $('#conf').hidden = false;
-    aviso('Posso ' + c + ' a bomba da piscina?');
+    aviso('Posso ' + (c === 'timer' ? 'programar a bomba da piscina para desligar em ' + tempoTxt(+v) : c + ' a bomba da piscina') + '?');
 }
 $('#sim').onclick = () => {
     const x = conf;
     conf = null;
     $('#conf').hidden = true;
     if (x && Date.now() - x.em < 60000)
-        fazer('bomba', x.c);
+        fazer('bomba', x.c, x.v);
     else
         aviso('Demorou demais. Peca de novo.');
 };
 $('#nao').onclick = () => { conf = null; $('#conf').hidden = true; aviso('Tudo bem, nao mexi na bomba.'); };
 document.querySelectorAll('[data-liga]').forEach(b => b.onclick = async () => { b.disabled = true; await fazer(b.dataset.liga, 'alternar'); b.disabled = false; });
-document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => pedido(b.dataset.d, b.dataset.c));
+document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => pedido(b.dataset.d, b.dataset.c, b.dataset.v));
 const temp = $('#temp');
 for (let g = 16; g <= 30; g++)
     temp.add(new Option(g + '\u00b0', String(g)));

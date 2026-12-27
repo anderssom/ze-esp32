@@ -62,14 +62,19 @@ async function ask(t:string){
     const b=bomba;lastUserAt=Date.now();lastUserText=t;
     if(bombaSim(t,b.acao)){
       ans.textContent='...';
-      const r=await runFn('pool_pump',{action:b.acao});
+      const r=await runFn('pool_pump',{action:b.acao,minutes:b.min});
       ans.textContent=r.erro?'Nao consegui: '+r.erro:r.fala||'';fala(ans.textContent);return;
     }
     if(WA_NAO.test(t)){bomba=null;ans.textContent='Tudo bem, nao mexi na bomba.';fala(ans.textContent);return}
-    if(!bombaPedido(t)&&!t.includes('?')&&t.trim().split(/ +/).length<5&&Date.now()-b.em<60000){
-      ans.textContent='Nao entendi. Posso '+b.acao+' a bomba? Responda so sim ou nao.';fala(ans.textContent);return;
+    if(!bombaPedido(t)&&!bombaTempo(t)&&!t.includes('?')&&t.trim().split(/ +/).length<5&&Date.now()-b.em<60000){
+      ans.textContent='Nao entendi. Posso '+bombaFrase(b.acao,b.min)+'? Responda so sim ou nao.';fala(ans.textContent);return;
     }
     bomba=null;                                // mudou de assunto: cancela
+  }
+  const mb=agentOn?0:bombaTempo(t);            // antes das tarefas: 'agenda desligar a bomba em 6 horas' nao e compromisso
+  if(mb){
+    const r=await runFn('pool_pump',{action:'programar',minutes:mb});
+    ans.textContent=r.erro?'Nao consegui: '+r.erro:r.fala||'';fala(ans.textContent);return;
   }
   const pa=!agentOn&&aspPedido(t);
   if(pa){
@@ -131,6 +136,7 @@ artemp.onchange=async()=>{const g=artemp.value;artemp.value='';
   if(g)await peloBotao('air_conditioner',{action:'temp',temperature:+g},'')};
 document.querySelectorAll<HTMLElement>('[data-asp]').forEach(b=>b.onclick=async()=>{
   ans.textContent='...';const r=await mexerAsp(b.dataset.asp!);ans.textContent=r.erro?'Nao consegui: '+r.erro:r.fala||''});
+el('bcanc').onclick=()=>peloBotao('pool_pump',{action:'cancelar'},'');
 el('bver').onclick=()=>peloBotao('pool_pump',{action:'estado'},'');
 const bconf=el<HTMLElement>('bconf');
 setInterval(()=>{bconf.hidden=agentOn||!bomba||Date.now()-bomba.em>60000},200);   // SIM/NAO so enquanto ele espera a resposta

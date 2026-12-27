@@ -2,8 +2,8 @@
 import {readFileSync} from 'node:fs';import as from 'node:assert';
 const s=readFileSync(new URL('build/app.js',import.meta.url),'utf8');const a=s.indexOf('let bomba'),z=s.indexOf('const WA_SIM');
 let comSenha=true;const log=[];let T=1e6;const D={now:()=>T};
-const f=new Function('nuvem','temSenha','SEM_SENHA','Date','let lastUserAt=0,lastUserText="";'+s.slice(a,z)+';return {m:mexerBomba,s:bombaSim,p:bombaPedido,casa:casaPedido,diz:(t)=>{lastUserAt=Date.now();lastUserText=t}}')
- (async(d,c)=>{log.push(c);return{ok:true,bomba:'X'}},()=>comSenha,{erro:'senha'},D);
+const f=new Function('nuvem','temSenha','SEM_SENHA','Date','let lastUserAt=0,lastUserText="";'+s.slice(a,z)+';return {m:mexerBomba,tempo:bombaTempo,s:bombaSim,p:bombaPedido,casa:casaPedido,diz:(t)=>{lastUserAt=Date.now();lastUserText=t}}')
+ (async(d,c,v)=>{log.push(v?c+v:c);return{ok:true,bomba:'X'}},()=>comSenha,{erro:'senha'},D);
 
 for(const t of ['sim','Sim.','Sim, pode ligar','pode','confirmo','pode ligar a bomba','É, sim, por favor','sim, ligue','sim, ligue a bomba','pode ligar ela','sim quero','Sim, ligar agora','com certeza','sim senhor','aham'])as(f.s(t,'ligar'),t);
 for(const t of ['não','sim não','pode chover hoje?','pode desligar','espera','liga a bomba','ok','','sim, mas depois','isso é bom','sim, desligue','pode ser que chova','liga','sim não sei'])as(!f.s(t,'ligar'),t);
@@ -17,13 +17,21 @@ for(const t of ['acende a luz vermelha','não acende a luz','a luz está ligada?
  T+=1000;f.diz('sim');T+=10;as((await f.m('desligar')).executado);as.deepEqual(log,['desligar']);
  T+=10;as((await f.m('desligar')).executado===false);as.equal(log.length,1); // sim nao e reaproveitado
  T+=61000;f.diz('sim');T+=10;as((await f.m('desligar')).executado===false);as.equal(log.length,1); // venceu
- T+=10;as.equal((await f.m('estado')).fala,'A bomba da piscina esta X.');console.log('confirmacao ok',log);
+ T+=10;as.equal((await f.m('estado')).fala,'A bomba da piscina esta X.');
+ const n=log.length;f.diz('desliga em 5');T+=10;as((await f.m('programar',5)).executado===false);T+=10;f.diz('sim');T+=10;
+ as((await f.m('programar',360)).executado===false);as.equal(log.length,n);                     // sim para 5 minutos nao vale para 6 horas
+ T+=10;f.diz('sim');T+=10;as((await f.m('programar',360)).executado);as.equal(log.at(-1),'timer360');
+ for(const x of [0,721,undefined,'x'])as((await f.m('programar',x)).erro);console.log('confirmacao ok',log);
 })();
+const TEMPOS=[['desliga a bomba em 5 minutos',5],['Desligue a bomba da piscina daqui a 6 horas.',360],['agendar para desligar a bomba em 6h',360],['agenda desligar a bomba em 5 min',5],['programa pra desligar a bomba em uma hora',60],['desliga a bomba em meia hora',30],
+ ['desliga a bomba',0],['não desliga a bomba em 5 minutos',0],['liga a bomba em 5 minutos',0],['desliga a bomba em 5 minutos?',0],['desliga a luz em 5 minutos',0],['desliga a bomba em 0 minutos',0]];
+for(const [t,n] of TEMPOS)as.equal(f.tempo(t),n,t);
 // pagina de fora de casa: so aceita frase inteira
 const rs=readFileSync(new URL('../docs/app.js',import.meta.url),'utf8');
 const ent=new Function(rs.slice(rs.indexOf('function entender'),rs.indexOf('function junta'))+';return entender')();
 for(const [t,d,c,v] of [['Acende a luz','luz','ligar'],['desliga o ventilador','ventilador','desligar'],['liga o ar condicionado','ar','ligar'],['desligue a bomba da piscina','bomba','desligar'],['coloca o ar em 23 graus','ar','temp','23']])
  {const r=ent(t);as(r,t);as.equal(r.d,d,t);as.equal(r.c,c,t);as.equal(r.v,v,t)}
+for(const [t,n] of TEMPOS)if(n){const r=ent(t);as.deepEqual([r.d,r.c,r.v],['bomba','timer',String(n)],t)}
 for(const t of ['nao liga a bomba','liga a bomba amanha','o ar em 50','liga','a luz esta ligada?'])as.equal(ent(t),null,t);
 for(const [t,c,p] of [['Me acorda às 7','add',{t:'07:00'}],['marca um alarme para as 6:30','add',{t:'06:30'}],['timer de 10 minutos','add',{s:'600'}],['para o alarme','stop',undefined]])
  {const r=ent(t);as(r,t);as.equal(r.c,c,t);as.deepEqual(r.p,p,t)}
