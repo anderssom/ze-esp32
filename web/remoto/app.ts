@@ -184,6 +184,16 @@ $('#criar').onclick=async()=>{
   if(await tarefa({app:$<HTMLSelectElement>('#qualapp').value as Pedido['app'],titulo,quando:q.value?new Date(q.value):null,semHora:false})){t.value='';q.value=''}
   b.disabled=false;
 };
+async function musica(c:string){
+  if(c==='?'){aviso('Essa eu nao sei. Aqui eu toco: '+Object.values(NOME_MUSICA).join(', ')+'.');return}
+  aviso('...');
+  const m=MUSICAS[c],r=await pedir('musica',m?'tocar':'stop','',m?{n:notasParaHz(m[1],m[0])}:undefined);
+  aviso(r.erro?'Nao consegui: '+r.erro:m?'Tocando '+NOME_MUSICA[c]+'.':'Parei a musica.');
+}
+const qm=$<HTMLSelectElement>('#qualmusica');
+for(const k in NOME_MUSICA)qm.add(new Option(NOME_MUSICA[k],k));
+$('#tocar').onclick=()=>musica(qm.value);
+$('#pararm').onclick=()=>musica('stop');
 async function cara(m:number){aviso('...');const r=await pedir('cara',String(m));aviso(r.erro?'Nao consegui: '+r.erro:'O Zé ficou '+HUMOR[m]+'!')}
 let conf:{c:string;v:string;em:number}|null=null;
 function pedido(d:string,c:string,v=''){                  // a bomba so mexe depois do SIM, em ate 1 minuto
@@ -206,8 +216,8 @@ if(Voz){
   $('#falar').hidden=false;
   $('#falar').onclick=()=>{
     const r=new Voz();r.lang='pt-BR';aviso('ouvindo...');
-    r.onresult=(e:any)=>{const t=e.results[0][0].transcript as string,q=aspPedido(t),k=q?null:tarefaPedida(t),p=k||q?null:entender(t);
-      if(q)fazer('aspirador',q);else if(k)typeof k==='string'?aviso('Nao consegui: '+k):tarefa(k);else if(p)p.d==='cara'?cara(+p.c):p.d==='alarme'?alarme(p.c,p.p):pedido(p.d,p.c,p.v);else aviso('Ouvi "'+t+'". Diga, por exemplo: acende a luz.')};
+    r.onresult=(e:any)=>{const t=e.results[0][0].transcript as string,mu=musicaPedida(t),q=mu?'':aspPedido(t),k=mu||q?null:tarefaPedida(t),p=mu||k||q?null:entender(t);
+      if(mu)musica(mu);else if(q)fazer('aspirador',q);else if(k)typeof k==='string'?aviso('Nao consegui: '+k):tarefa(k);else if(p)p.d==='cara'?cara(+p.c):p.d==='alarme'?alarme(p.c,p.p):pedido(p.d,p.c,p.v);else aviso('Ouvi "'+t+'". Diga, por exemplo: acende a luz.')};
     r.onerror=()=>aviso('nao consegui ouvir');r.start();
   };
 }

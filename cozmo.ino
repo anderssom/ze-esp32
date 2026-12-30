@@ -588,6 +588,19 @@ void alarmeDeFora() {
     alEspera = false;
     return;
   }
+  if ((*alPed)["d"] == "musica") {           // p.n = "freq,ms,..."; c = tocar | stop
+    if (alOn) (*alRes)["erro"] = "tem um alarme tocando agora";
+    else {
+      bool para = (*alPed)["c"] == "stop";
+      uint32_t ms = tuneStart(para ? String("") : (*alPed)["p"]["n"].as<String>());
+      if (ms) { setMood(FELIZ); holdUntil = millis() + ms; }
+      else noTone(SPK);
+      if (ms || para) (*alRes)["ok"] = true; else (*alRes)["erro"] = "a melodia veio errada";
+    }
+    tTouch = millis();
+    alEspera = false;
+    return;
+  }
   JsonObjectConst p = (*alPed)["p"];
   alarmeFaz([p](const char *n) { return !strcmp(n, "a") ? (*alPed)["c"].as<String>() : p[n].isNull() ? String("") : p[n].as<String>(); }, *alRes);
   tTouch = millis();
@@ -954,7 +967,7 @@ void remotoTarefa() {                           // roda na tarefa de rede
   if (!remotoVale(m, p)) { Serial.println("fora de casa: pedido recusado"); return; }
   String d = p["d"] | "", a = p["c"] | "", v = p["v"] | "";
   if (d == "luz" || d == "ventilador") casaFaz(d, a, r);
-  else if (d == "alarme" || d == "cara") {
+  else if (d == "alarme" || d == "cara" || d == "musica") {
     alPed = &p; alRes = &r; alEspera = true;
     while (alEspera) vTaskDelay(5 / portTICK_PERIOD_MS);
   }

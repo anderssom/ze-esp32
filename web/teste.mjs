@@ -82,3 +82,10 @@ for(const [t,c] of [['Liga o aspirador','ligar'],['ligue o aspirador, por favor'
  ['manda o aspirador para a base','base'],['manda o aspirador voltar pra base','base'],['recolhe o aspirador','base'],['cadê o aspirador?','achar'],['onde está o aspirador','achar'],['onde o aspirador está','achar'],['como está o aspirador?','estado'],['como o aspirador está','estado']])as.equal(asp(t),c,t);
 for(const t of ['não liga o aspirador','liga o aspirador amanhã','limpar o aspirador','compra um aspirador','agenda trocar o filtro do aspirador amanhã','liga a luz','o aspirador'])as.equal(asp(t),null,t);
 console.log('aspirador ok');
+
+// musicas na pagina de fora
+const mz=new Function(rs.slice(rs.indexOf('const MUSICAS'),rs.indexOf('}',rs.indexOf("'?' : nomes[i]"))+1)+';return {p:musicaPedida,h:notasParaHz,M:MUSICAS}')();
+for(const [t,n] of [['Toca parabéns','parabens'],['toca parabéns pra você no bipe','parabens'],['Zé, toca Jingle Bells','jingle_bells'],['toque a música noite feliz','noite_feliz'],['toca ode à alegria','ode_alegria'],['toca brilha brilha estrelinha','brilha_brilha'],['toca Für Elise','fur_elise'],['para a música','stop'],['pare de tocar a música','stop'],['toca uma música do Roberto Carlos','?'],['acende a luz',''],['para o alarme',''],['nao toca parabens',''],['modo feliz','']])as.equal(mz.p(t),n,t);
+as(mz.p('toca uma música') in mz.M);as(mz.p('toca música') in mz.M);
+for(const k in mz.M){const n=mz.h(mz.M[k][1],mz.M[k][0]);as(n,k);as(n.length<650,k+' grande demais para o pedido MQTT: '+n.length)}
+console.log('musicas ok');
