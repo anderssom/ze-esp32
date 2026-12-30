@@ -10,7 +10,8 @@ do projeto dele. Fiz as mudanças com ajuda de IA (Claude Code).
 
 - **Gemini no lugar da OpenAI**, com modelos de reserva quando o principal está lotado.
 - **Voz masculina em português** (Deepgram `flux-miguel-pt`), também nas perguntas por texto.
-- **Músicas no buzzer**: seis prontas, ou uma melodia curta composta na hora.
+- **Músicas no buzzer**: seis prontas, ou uma melodia curta composta na hora. As prontas
+  também tocam pela página de fora de casa.
 - **Ponte para Linux** (`linux/cozmo_linux.py`): abre sites, pesquisa e cria páginas.
 - **Smart Life / Tuya** (`casa/ar.py`): liga, desliga e ajusta o ar-condicionado.
 - **Alarmes, timers e lembretes**: ficam guardados na placa e tocam no buzzer mesmo com a página fechada.
@@ -18,6 +19,9 @@ do projeto dele. Fiz as mudanças com ajuda de IA (Claude Code).
 - **Ar e bomba sem PC**: o robô fala com a nuvem da Tuya; a página pede uma senha antes.
 - **Uso fora de casa** (`docs/`): uma página no GitHub Pages manda pedidos assinados por um broker MQTT
   (EMQX Serverless). Ela não guarda segredo nenhum: cada aparelho é liberado em casa, por um link que o robô gera.
+- **Tarefas e compromissos**: o robô cria itens na Agenda, no Task Master e no DevKanban. A página confirma com
+  "Salvo com sucesso" ou mostra o motivo do erro, num aviso que fica visível ao rolar.
+- **Expressões por voz**: entende "fica feliz", "cara de bravo", "olho triste" e variações.
 - **App instalável**: no Chrome do PC ou do Android, a página oferece o botão "instalar app".
 - **Bomba da piscina com confirmação**: a página só envia o comando depois de um "sim" dado em até
   1 minuto. O modelo sozinho não consegue acionar a bomba.
