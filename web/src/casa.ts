@@ -137,10 +137,10 @@ function humorPedido(t:string):number{
   const f=t.toLowerCase().normalize('NFD').replace(/[^a-z ]/g,'').replace(/ +/g,' ').trim();
   if(/^(?:ze )?(?:sorria|sorri|da um sorriso)(?: ze| agora| ai| por favor)*$/.test(f))return 1;
   const m=new RegExp('^(?:oi |ei |o |por favor )*(?:ze )?(?:pode |quero que voce |quero |quero o )?'+
-    '(?:(?:ativ|lig|coloc|coloqu|bot|mud|entr|volt)(?:a|e|ar|ue) |poe )?(?:o |no |ao |em |para |pra )*'+
-    '(?:modo|humor|fica|fique|ficar|faz|faca|fazer|cara|carinha|expressao|rosto|normal$)'+
-    '(?: (?:uma|um|a|o|ai|de|com|bem|muito|mais|no|em|modo|cara|carinha|expressao|rosto|humor|ze))* ?'+
-    '(feliz|alegre|contente|triste|brav[oa]|zangad[oa]|irritad[oa]|sono|sonolent[oa]|curios[oa]|surpres[oa]|normal|neutr[oa])?'+
+    '(?:(?:ativ|lig|coloc|coloqu|bot|mud|entr|volt|test|mostr)(?:a|e|ar|ue) |poe |faz |faca )?(?:o |os |no |ao |em |para |pra )*'+
+    '(?:modo|humor|fica|fique|ficar|faz|faca|fazer|cara|carinha|expressao|rosto|olhos?|olhar|normal$)'+
+    '(?: (?:uma|um|a|o|ai|de|com|bem|muito|mais|no|em|modo|cara|carinha|expressao|rosto|olhos?|olhar|os|para|pra|humor|ze))* ?'+
+    '(feliz|alegre|contente|triste|brav[oa]|zangad[oa]|irritad[oa]|sono|sonolent[oa]|curios[oa]|surpres[oa]|normal|neutr[oa])?(?:e?s)?'+
     '(?: agora| ai| ze| por favor| pra mim)*$').exec(f);
   if(!m||(!m[1]&&!/normal$/.test(f)))return -1;
   const i=['nor|neu','fel|ale|con','tri','bra|zan|irr','son','cur','sur'].findIndex(x=>new RegExp('^(?:'+x+')').test(m[1]||'normal'));
