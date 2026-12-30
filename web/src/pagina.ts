@@ -83,7 +83,7 @@ async function ask(t:string){
   }
   const pt=!agentOn&&tarefaPedida(t);          // tarefa: na hora, sem esperar o Gemini
   if(pt){
-    ans.textContent='...';
+    ans.textContent='Salvando...';
     const r=typeof pt==='string'?{erro:pt}:await criarTarefa(pt);
     ans.textContent=r.erro?'Nao consegui: '+r.erro:(r as Resposta).fala||'';fala(ans.textContent);return;
   }

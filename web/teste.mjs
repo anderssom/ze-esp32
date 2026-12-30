@@ -72,7 +72,10 @@ for(const [t,app,titulo,q] of [
  const r=ag.t(t,AG);as(r&&typeof r==='object',t+' -> '+r);as.deepEqual([r.app,r.titulo,dt(r.quando)],[app,titulo,q],t)}
 for(const t of ['liga a luz','coloca o ar em 23 graus','marca um alarme para as 6:30','me acorda às 7','agenda um alarme às 7','modo feliz','cria uma página sobre café','abre minha agenda','para o alarme','que horas são'])as.equal(ag.t(t,AG),null,t);
 for(const t of ['agenda dentista dia 32','agenda dentista','agenda dentista hoje às 8h','coloca na agenda pagar contas','agenda dentista às 27 horas','agenda no task master','cria uma tarefa amanhã às 10h','agenda prova 30/02'])as.equal(typeof ag.t(t,AG),'string',t);
-as.equal(dt(ag.q('',AG).quando),null);console.log('tarefas ok');
+as.equal(dt(ag.q('',AG).quando),null);
+const diz=new Function(cs.slice(cs.indexOf('const APP_NOME'),cs.indexOf('\n}',cs.indexOf('function falaTarefa'))+2)+';return falaTarefa')();
+as.equal(diz({app:'agenda',titulo:'Dentista',quando:new Date(2026,11,27,9,30),semHora:false}).startsWith('Salvo com sucesso na Agenda: Dentista, domingo'),true);
+as.equal(diz({app:'task',titulo:'Pagar',quando:null,semHora:false}),'Salvo com sucesso no Task Master: Pagar.');console.log('tarefas ok');
 
 const asp=new Function(cs.slice(cs.indexOf('function aspPedido'),cs.indexOf('const falaAsp'))+';return aspPedido')();
 for(const [t,c] of [['Liga o aspirador','ligar'],['ligue o aspirador, por favor','ligar'],['Zé, liga o robô aspirador','ligar'],['manda o aspirador limpar a casa','ligar'],['para o aspirador','parar'],['desliga o aspirador','parar'],

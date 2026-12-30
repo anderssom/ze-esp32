@@ -172,7 +172,7 @@ setInterval(()=>{if(pronto&&!document.hidden&&!vendo)alarme('list')},20000);   /
 
 async function tarefa(p:Pedido){
   const falta=faltaNaAgenda(p);if(falta){aviso('Nao consegui: '+falta);return false}
-  aviso('...');
+  aviso('Salvando...');
   const r=await pedir(p.app,'criar','',{t:p.titulo,q:quandoTexto(p)});
   aviso(r.erro?'Nao consegui: '+r.erro:falaTarefa(p,r.onde));
   return !r.erro;

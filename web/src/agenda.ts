@@ -83,8 +83,8 @@ function quandoTexto(p:Pedido){
   return p.app==='agenda'&&p.semHora?[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-'):d.toISOString();
 }
 function falaTarefa(p:Pedido,onde?:string){
-  if(p.app==='agenda')return 'Marquei na Agenda: '+p.titulo+', '+p.quando!.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})+
+  if(p.app==='agenda')return 'Salvo com sucesso na Agenda: '+p.titulo+', '+p.quando!.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})+
     (p.semHora?', o dia todo':' as '+p.quando!.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))+'.';
-  return 'Criei no '+APP_NOME[p.app]+(onde?', em '+onde:'')+': '+p.titulo+(p.quando?', '+p.quando.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})+
+  return 'Salvo com sucesso no '+APP_NOME[p.app]+(onde?', em '+onde:'')+': '+p.titulo+(p.quando?', '+p.quando.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})+
     ' as '+p.quando.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(p.semHora?' (voce nao disse a hora)':''):'')+'.';
 }

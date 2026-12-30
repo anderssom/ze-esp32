@@ -121,9 +121,9 @@ function quandoTexto(p) {
 }
 function falaTarefa(p, onde) {
     if (p.app === 'agenda')
-        return 'Marquei na Agenda: ' + p.titulo + ', ' + p.quando.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) +
+        return 'Salvo com sucesso na Agenda: ' + p.titulo + ', ' + p.quando.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) +
             (p.semHora ? ', o dia todo' : ' as ' + p.quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) + '.';
-    return 'Criei no ' + APP_NOME[p.app] + (onde ? ', em ' + onde : '') + ': ' + p.titulo + (p.quando ? ', ' + p.quando.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) +
+    return 'Salvo com sucesso no ' + APP_NOME[p.app] + (onde ? ', em ' + onde : '') + ': ' + p.titulo + (p.quando ? ', ' + p.quando.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) +
         ' as ' + p.quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (p.semHora ? ' (voce nao disse a hora)' : '') : '') + '.';
 }
 function aspPedido(t) {
@@ -406,7 +406,7 @@ async function tarefa(p) {
         aviso('Nao consegui: ' + falta);
         return false;
     }
-    aviso('...');
+    aviso('Salvando...');
     const r = await pedir(p.app, 'criar', '', { t: p.titulo, q: quandoTexto(p) });
     aviso(r.erro ? 'Nao consegui: ' + r.erro : falaTarefa(p, r.onde));
     return !r.erro;
